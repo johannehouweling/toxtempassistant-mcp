@@ -105,6 +105,14 @@ API details: the preview OpenAPI document describes `me/`, `assays/`,
 `assays/{assay_id}/` and `assays/{assay_id}/sync/` under `/api/preview/mcp/`.
 No server-side creation, file transfer, publication or remote MCP endpoint yet.
 The JSON-LD export is a schema.org preview, not the final FAIR exchange profile.
+
+## Releases
+
+Use Conventional Commits. Green `main` builds automatically update both packages,
+the exact core dependency, lockfile and changelog, tag the commit and prepare a
+draft GitHub Release. `toxtempassistant-mcp --version` reports the installed version.
+See [MAINTAINING.md](MAINTAINING.md) for version rules, review and publishing.
+
 ## Development and provenance
 
 `packages/core` contains the offline library. `packages/mcp` adds the stdio

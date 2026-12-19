@@ -10,3 +10,20 @@ target-version = "py312"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.semantic_release]
+commit_parser = "conventional"
+allow_zero_version = true
+major_on_zero = true
+tag_format = "v{version}"
+commit_author = "github-actions[bot] <github-actions[bot]@users.noreply.github.com>"
+commit_message = "chore(release): v{version}"
+version_toml = ["packages/core/pyproject.toml:project.version", "packages/mcp/pyproject.toml:project.version"]
+assets = ["uv.lock"]
+build_command = "python scripts/versions.py --sync && uv lock && uv build --all-packages"
+
+[tool.semantic_release.branches.main]
+match = "^main$"
+
+[tool.semantic_release.changelog.default_templates]
+mask_initial_release = false

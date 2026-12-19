@@ -1,6 +1,7 @@
 """Command-line entry point for the installed desktop client."""
 
 import argparse
+from importlib.metadata import version
 from pathlib import Path
 
 from toxtempassistant_core import initialize, review
@@ -9,6 +10,9 @@ from toxtempassistant_core import initialize, review
 def main() -> None:
     """Initialize a single assay folder or serve its tools."""
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--version", action="version", version=version("toxtempassistant-mcp")
+    )
     parser.add_argument("--folder", type=Path)
     commands = parser.add_subparsers(dest="action", required=True)
     init = commands.add_parser("init")

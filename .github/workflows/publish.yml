@@ -1,0 +1,50 @@
+name: Publish Python distributions
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to upload to TestPyPI (e.g. v0.1.0)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && !github.event.release.prerelease && vars.PUBLISH_PYPI == 'true')
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'release' && 'pypi' || 'testpypi' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.11.22'
+          enable-cache: false
+      - name: Download the tested release artifacts
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern '*.whl' --pattern '*.tar.gz'
+          for package in toxtempassistant_core toxtempassistant_mcp; do
+            test -f "dist/$package-${TAG#v}-py3-none-any.whl"
+            test -f "dist/$package-${TAG#v}.tar.gz"
+          done
+          test "$(find dist -type f | wc -l)" -eq 4
+      - name: Upload with trusted publishing
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            export UV_PUBLISH_URL=https://test.pypi.org/legacy/
+            export UV_PUBLISH_CHECK_URL=https://test.pypi.org/simple/
+          fi
+          uv publish --trusted-publishing always dist/toxtempassistant_core-*
+          uv publish --trusted-publishing always dist/toxtempassistant_mcp-*

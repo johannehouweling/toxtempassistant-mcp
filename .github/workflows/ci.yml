@@ -1,26 +1,90 @@
-name: Desktop packages
-on: [push, pull_request]
+name: CI and release
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+env:
+  UV_VERSION: '0.11.22'
 jobs:
-  test:
+  quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
         with:
-          version: '0.11.22'
+          version: ${{ env.UV_VERSION }}
           python-version: '3.12'
       - run: uv sync --locked --all-packages
+      - run: .venv/bin/python scripts/versions.py
       - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
-      - run: .venv/bin/mypy packages
+      - run: .venv/bin/mypy packages scripts
+      - run: .venv/bin/pytest -q
+
+  wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.12', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
       - run: uv build --all-packages
-      - name: Test installed wheels away from the source tree
+      - run: python scripts/test_wheels.py
+
+  release:
+    needs: [quality, wheels]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: desktop-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Version and test the exact release before pushing
+        id: version
+        shell: bash
         run: |
-          uv venv "$RUNNER_TEMP/installed"
-          python="$RUNNER_TEMP/installed/bin/python"
-          uv pip install --python "$python" dist/*.whl pytest
-          cp -r tests "$RUNNER_TEMP/tests"
-          cd "$RUNNER_TEMP"
-          "$python" -m pytest -q tests
-          installed/bin/toxtempassistant-mcp --help
+          if [[ $(git rev-parse HEAD) != "$GITHUB_SHA" ]]; then
+            echo 'Superseded by a newer main commit.'
+            exit 0
+          fi
+          uvx --from python-semantic-release==10.7.0 semantic-release version --no-push --no-vcs-release
+          if [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]; then
+            echo 'No release-worthy changes.'
+            exit 0
+          fi
+          tag=$(git describe --tags --exact-match HEAD)
+          python scripts/versions.py --tag "$tag"
+          uv lock --check
+          python scripts/test_wheels.py
+          git diff --exit-code HEAD
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          echo "pushed_tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Stage GitHub release for maintainer review
+        if: steps.version.outputs.pushed_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.pushed_tag }}
+        run: |
+          awk '/^## v/ && ++n == 2 {exit} n == 1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --draft --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" dist/*.whl dist/*.tar.gz
