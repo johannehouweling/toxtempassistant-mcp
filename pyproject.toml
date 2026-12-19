@@ -1,0 +1,12 @@
+[tool.uv.workspace]
+members = ["packages/core", "packages/mcp"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1", "mypy>=1.18,<2"]
+
+[tool.ruff]
+line-length = 90
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
