@@ -1,0 +1,26 @@
+name: Desktop packages
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.11.22'
+          python-version: '3.12'
+      - run: uv sync --locked --all-packages
+      - run: .venv/bin/ruff check . && .venv/bin/ruff format --check .
+      - run: .venv/bin/mypy packages
+      - run: uv build --all-packages
+      - name: Test installed wheels away from the source tree
+        run: |
+          uv venv "$RUNNER_TEMP/installed"
+          python="$RUNNER_TEMP/installed/bin/python"
+          uv pip install --python "$python" dist/*.whl pytest
+          cp -r tests "$RUNNER_TEMP/tests"
+          cd "$RUNNER_TEMP"
+          "$python" -m pytest -q tests
+          installed/bin/toxtempassistant-mcp --help
