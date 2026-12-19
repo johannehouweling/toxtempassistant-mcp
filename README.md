@@ -45,7 +45,7 @@ toxtempassistant-mcp --folder "$folder" init Example notes.txt
 ```
 
 Or, **instead of init**, use a different folder to check out an existing assay.
-The operator must first apply the Django migrations (including 0051) on an HTTPS
+The operator must first apply the Django migrations (including 0052) on an HTTPS
 deployment. Sign in normally with ORCID or password and open Account → Local MCP
 access (`/account/mcp/`). Confirm your email if needed. Issue a grant with draft
 permission only when needed. Each connected command prompts in your terminal;
@@ -111,8 +111,8 @@ The JSON-LD export is a schema.org preview, not the final FAIR exchange profile.
 server and terminal client. Run `uv run --all-packages pytest -q` and
 `uv build --all-packages`. Install both wheels together while unpublished.
 
-Extracted from [ToxTempAssistant at 1a8b27c](https://github.com/johannehouweling/ToxTempAssistant/tree/1a8b27c).
-The packaged v1 questionnaire is a snapshot of `myocyte/ToxTemp_v1.json`
+The packaged v1 questionnaire is a snapshot of
+[ToxTempAssistant v3.67.1](https://github.com/johannehouweling/ToxTempAssistant/blob/v3.67.1/myocyte/ToxTemp_v1.json)
 (Krebs et al., ALTEX 36, 2019, 685–692). Confirm questionnaire redistribution
 rights before publication. The software is AGPL-3.0-or-later.
 
