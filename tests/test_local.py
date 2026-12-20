@@ -118,6 +118,8 @@ def test_cli_local_isa(tmp_path, monkeypatch, capsys):
         first["investigation"]["id"],
         "--study",
         "Follow-up",
+        "--confirm-new",
+        "study",
     ]
     main()
     second = load(tmp_path / "drafts" / capsys.readouterr().out.split()[-1])["isa"]

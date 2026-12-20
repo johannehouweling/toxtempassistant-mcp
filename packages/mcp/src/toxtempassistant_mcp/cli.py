@@ -27,6 +27,9 @@ def main() -> None:
     commands.add_parser("export").add_argument("directory", type=Path)
     init = commands.add_parser("init")
     init.add_argument("title")
+    init.add_argument(
+        "--confirm-new", choices=["investigation", "study", "assay"], default=""
+    )
     init.add_argument("sources", nargs="*")
     init.add_argument("--investigation", default="", help="New investigation title")
     init.add_argument("--study", default="", help="New study title")
@@ -120,13 +123,20 @@ def main() -> None:
                     study=args.study,
                 )
                 return
-            root = create_local(
+            created = create_local(
                 args.title,
                 args.investigation,
                 args.study,
                 args.investigation_id,
                 args.study_id,
+                args.confirm_new,
             )
+            if isinstance(created, dict):
+                print(json.dumps(created["matches"], indent=2))
+                parser.error(
+                    f"Review existing {created['level']} records above. Select a parent ID or use --confirm-new {created['level']} to create separately."
+                )
+            root = created
         except Problem as error:
             parser.error(
                 f"{error.message} Use --investigation and --study, --investigation-id and --study, or --study-id. See drafts for local IDs."

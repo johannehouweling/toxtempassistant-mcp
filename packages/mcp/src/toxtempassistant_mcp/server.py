@@ -18,6 +18,7 @@ from toxtempassistant_core import (
 from toxtempassistant_core.draft import add_sources
 from toxtempassistant_core.draft import check_sources as source_status
 from toxtempassistant_core.draft import remove_source as forget
+from toxtempassistant_core.matching import search
 from toxtempassistant_core.problems import Problem
 
 from .library import create_local, drafts, export_to, resolve, summary
@@ -39,7 +40,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         instructions=(
             "Use get_template for the configured draft."
             if fixed
-            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. Before start_draft call list_drafts. Ask for the investigation, study and assay if missing. Reuse selected local parents by ID, never guess or invent them. Pass draft_id for edits. "
+            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. Use search_isa for local navigation. Show all matches including weak ones. Confirm each non-exact choice before passing IDs; never automatically set confirm_new. Ask for the investigation, study and assay if missing. Reuse selected local parents by ID, never guess or invent them. Pass draft_id for edits. "
             "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
@@ -74,15 +75,25 @@ def create_server(root: Path | None = None) -> FastMCP:
             }
 
         @server.tool()
+        def search_isa(level: str, query: str = "", parent_id: str = "") -> dict:
+            """List all local matches, even weak ones. Use investigation, study (parent investigation ID), or assay (parent study ID). Empty query lists all. Confirm non-exact choices."""
+            return search(drafts(), level, query, parent_id)
+
+        @server.tool()
         def start_draft(
             title: str,
             investigation: str = "",
             study: str = "",
             investigation_id: str = "",
             study_id: str = "",
+            confirm_new: str = "",
         ) -> dict:
-            """Create one local assay. Supply study_id alone with title to reuse a study, or study plus investigation_id for a new study, or study and investigation titles for two new parents. Get IDs from list_drafts."""
-            folder = create_local(title, investigation, study, investigation_id, study_id)
+            """Create a local assay. Give both parent titles, investigation_id plus study, or study_id alone. Unique exact parents are reused. Only set confirm_new to investigation, study or assay after explicit approval to create a separate record at that level."""
+            folder = create_local(
+                title, investigation, study, investigation_id, study_id, confirm_new
+            )
+            if isinstance(folder, dict):
+                return folder
             return summary(folder)
 
         @server.tool()

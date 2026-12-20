@@ -4,7 +4,9 @@
 
 ## Organise local assays
 
-Choose an investigation (project), a study within it and an assay title before starting. Ask “Show my local drafts grouped by investigation and study” to see existing choices. You can add an assay to an existing study, start a new study in an existing investigation, or create all three together. Names alone do not link records. Local drafts cannot yet be uploaded to an online assay, even if the names match.
+Choose an investigation (project), a study within it and an assay title before starting. Ask “Show my local drafts grouped by investigation and study” to see existing choices. You can add an assay to an existing study, start a new study in an existing investigation, or create all three together. The assistant can search for misspelled titles. It shows all options, even weak matches, within the selected investigation or study. A unique investigation or study title that matches apart from case and whitespace is reused. Otherwise choose the intended record or confirm that you want a separate one. Even if an assay title matches exactly, decide whether to reopen it or create a different assay. Scores describe spelling similarity, not scientific identity.
+
+Local drafts cannot yet be uploaded to an online assay, even if the names match.
 
 Both exports include the investigation and study titles. Check these before sharing. Earlier title-only preview drafts cannot be opened by this version; export them with the earlier version before upgrading.
 

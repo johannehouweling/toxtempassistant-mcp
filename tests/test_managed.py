@@ -33,7 +33,10 @@ def test_no_folder_stdio(tmp_path):
                 "start_draft", title="First", investigation="Project", study="Pilot"
             )
             second = await call(
-                "start_draft", title="Second", study_id=first["isa"]["study"]["id"]
+                "start_draft",
+                title="Second",
+                confirm_new="assay",
+                study_id=first["isa"]["study"]["id"],
             )
             assert first["isa"]["study"] == second["isa"]["study"]
             assert first["isa"]["investigation"] == second["isa"]["investigation"]
@@ -72,7 +75,9 @@ def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
         return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)
 
     draft = call("start_draft", title="One", investigation="I", study="S")["draft_id"]
-    other = call("start_draft", title="Two", investigation="I", study="S")["draft_id"]
+    other = call(
+        "start_draft", title="Two", confirm_new="assay", investigation="I", study="S"
+    )["draft_id"]
     result = call("select_sources", draft_id=draft)
     assert result["added"] == ["note.txt", "note (2).txt"]
     cancelled = call("select_sources", draft_id=draft)
@@ -166,13 +171,14 @@ def test_pending_picker_does_not_block_or_reopen(tmp_path, monkeypatch):
     assert call("check_sources", draft_id=draft)["sources"] == {"test.txt": "available"}
 
 
-def test_windows_picker_on_wsl(monkeypatch):
+def test_windows_picker_on_wsl(monkeypatch, tmp_path):
     from subprocess import CompletedProcess
 
     from toxtempassistant_mcp import picker
 
     monkeypatch.setattr(picker, "is_wsl", lambda: True)
     calls = []
+    translated = tmp_path / "My File.txt"
 
     def run(cmd, **kwargs):
         calls.append(cmd)
@@ -181,8 +187,8 @@ def test_windows_picker_on_wsl(monkeypatch):
             assert "Private title" not in cmd[-1]
             return CompletedProcess(cmd, 0, json.dumps([r"C:\My File.txt"]).encode())
         assert cmd[0] == "wslpath"
-        return CompletedProcess(cmd, 0, b"/mnt/c/My File.txt\n")
+        return CompletedProcess(cmd, 0, (str(translated) + "\n").encode())
 
     monkeypatch.setattr(picker.subprocess, "run", run)
-    assert picker.pick("files", "Private title") == [Path("/mnt/c/My File.txt")]
+    assert picker.pick("files", "Private title") == [translated]
     assert len(calls) == 2

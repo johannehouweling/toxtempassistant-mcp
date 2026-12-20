@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from toxtempassistant_core import export, initialize, load
 from toxtempassistant_core.draft import local_title
+from toxtempassistant_core.matching import LEVELS, search
 from toxtempassistant_core.problems import Problem
 
 
@@ -118,9 +119,14 @@ def drafts(*, warnings: list[dict] | None = None) -> list[dict]:
 
 
 def create_local(
-    title: str, investigation: str, study: str, investigation_id: str, study_id: str
-) -> Path:
-    """New names create parents. Reuse only an explicitly selected local identity."""
+    title: str,
+    investigation: str,
+    study: str,
+    investigation_id: str,
+    study_id: str,
+    confirm_new: str = "",
+) -> Path | dict:
+    """Resolve parents top down; pause before allocating anything for an uncertain choice."""
     title = local_title(title)
     if (
         study_id
@@ -134,9 +140,50 @@ def create_local(
             "Call list_drafts. Ask which study_id to reuse, or supply a new study title with either investigation_id or a new investigation title. Never invent parents.",
             user=True,
         )
+    records = drafts()
+    if confirm_new and (
+        confirm_new not in LEVELS
+        or (confirm_new == "investigation" and (investigation_id or study_id))
+        or (confirm_new == "study" and study_id)
+    ):
+        raise Problem(
+            "invalid_confirmation",
+            "Confirmation conflicts with the requested hierarchy.",
+            "Retry without confirm_new. Confirm only the level the researcher chose to create separately.",
+        )
+    parent = ""
+    for level, name, supplied in zip(
+        LEVELS,
+        (investigation, study, title),
+        (investigation_id, study_id, ""),
+        strict=True,
+    ):
+        if level == "investigation" and study_id:
+            continue
+        if supplied:
+            parent = supplied
+            continue
+        local_title(name)
+        if confirm_new == level:
+            break
+        result = search(records, level, name, parent)
+        if not result["matches"]:
+            break
+        if not result["clear_id"] or level == "assay":
+            return {
+                **result,
+                "created": False,
+                "requires_user": True,
+                "next": f'Show all {level} candidates, even weak matches. Ask the researcher to select an existing record or create a separate one. For reuse pass the chosen parent ID instead of its title (study_id alone replaces both parents); for an existing assay use open_draft. Only after explicit confirmation retry with confirm_new="{level}" for a separate record.',
+            }
+        parent = result["clear_id"]
+        if level == "investigation":
+            investigation_id = parent
+        else:
+            study_id = parent
     if study_id or investigation_id:
         level = "study" if study_id else "investigation"
-        for item in drafts():
+        for item in records:
             isa = item["isa"]
             if not isa or isa[level]["id"] != (study_id or investigation_id):
                 continue
