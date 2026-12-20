@@ -33,6 +33,10 @@
         <section id="review" hidden>
           <p id="parents" class="fg-secondary small mb-2" hidden></p>
           <h1 class="fs-3xl mb-3" id="title"></h1>
+          <div id="identity" class="bg-2 rounded-3 p-4 my-4" hidden>
+            <span class="small fg-secondary d-block">Submitting as</span>
+            <bdi id="authorEmail" class="fs-xl fw-semibold"></bdi>
+          </div>
           <div id="tracking" hidden>
             <div id="position" class="small fg-secondary" aria-live="polite"></div>
             <progress id="progress" aria-label="Review position"></progress>
@@ -99,6 +103,9 @@
     }
 
     function showSubmission(item) {
+      if (!item.author_email) throw new Error();
+      el('authorEmail').textContent = item.author_email;
+      el('identity').hidden = false;
       el('question').textContent = item.question;
       el('question').className = 'fs-lg fg-secondary mb-4';
       if (item.comparison) {

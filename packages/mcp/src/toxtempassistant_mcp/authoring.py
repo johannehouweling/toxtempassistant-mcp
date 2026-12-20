@@ -15,6 +15,7 @@ from toxtempassistant_core.problems import Problem
 
 from . import reviewer
 from .connected import payload
+from .contract import validate_account
 from .recovery import DesktopServer
 
 
@@ -125,11 +126,28 @@ class Authoring:
         comparison: list[dict] | None = None,
     ) -> dict:
         account = self.context.account["account_id"]
+        identity = validate_account(self.fetch("me/?approval=1"))
+        email = identity.get("author_email")
+        permission = "create" if path == "isa/" else "drafts"
+        if (
+            identity["id"] != account
+            or not identity["permissions"][permission]
+            or not isinstance(email, str)
+            or not email.strip()
+            or "@" not in email
+        ):
+            raise Problem(
+                "unverified_author",
+                "Cannot verify the submitting account and email. Nothing was sent.",
+                "Check the signed-in account and permissions, and confirm the website supports author identification before retrying.",
+                user=True,
+            )
         future = reviewer.confirm_write(
             f"{self.context.origin} · Account {account} · {context}",
             title,
             json.dumps(body, indent=2, ensure_ascii=False),
             comparison,
+            email,
         )
         self.pending = Pending(path, body, future)
         self.context.awaiting = True

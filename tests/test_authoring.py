@@ -55,7 +55,10 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
                 201, json={"id": 7, "title": "Example", "level": "assay"}
             )
         if request.url.path.endswith("me/"):
-            return httpx.Response(200, json=account_response(drafts=True, create=True))
+            data = account_response(drafts=True, create=True)
+            if request.url.params.get("approval") == "1":
+                data["author_email"] = "researcher@example.org"
+            return httpx.Response(200, json=data)
         if request.url.path.endswith("isa/"):
             return httpx.Response(
                 200,
@@ -115,6 +118,8 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
     call("create_online_record", **args)
     assert call("check_online_write")["id"] == 7
     assert posts == [args]
+    assert prompts[-1]["author_email"] == "researcher@example.org"
+    assert "researcher@example.org" not in str(call("get_working_context"))
     with pytest.raises(ToolError):
         call("check_online_write")
     call("open_assay", assay_id=7)
@@ -132,6 +137,7 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
         quote=note.read_text(),
     )
     call("submit_online_answers", draft_id=draft)
+    assert prompts[-1]["author_email"] == "researcher@example.org"
     assert prompts[-1]["comparison"][0]["quote"] == note.read_text()
     assert note.name not in prompts[-1]["text"]
     assert len(posts) == 1
@@ -175,6 +181,13 @@ def test_confirmed_write_never_retried(monkeypatch, response, code):
                     "questionnaires": [],
                 },
             ),
+            httpx.Response(
+                200,
+                json={
+                    **account_response(create=True),
+                    "author_email": "researcher@example.org",
+                },
+            ),
             httpx.Response(response),
         ]
     )
@@ -191,7 +204,7 @@ def test_confirmed_write_never_retried(monkeypatch, response, code):
         call("check_online_write")
     with pytest.raises(ToolError):
         call("check_online_write")
-    assert send.call_count == 3
+    assert send.call_count == 4
 
 
 def test_read_only_cannot_create_or_stage(monkeypatch):
@@ -223,3 +236,44 @@ def test_read_only_cannot_create_or_stage(monkeypatch):
         with pytest.raises(ToolError, match="out_of_scope"):
             call(tool)
     assert send.call_count == 1
+
+
+@pytest.mark.parametrize("identity", [{}, {"author_email": "other@example.org", "id": 2}])
+def test_no_approval_for_unknown_or_changed_author(monkeypatch, identity):
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    confirm = Mock()
+    monkeypatch.setattr(reviewer, "confirm_write", confirm)
+    me = account_response(create=True)
+    send = Mock(
+        side_effect=[
+            httpx.Response(200, json=me),
+            httpx.Response(
+                200,
+                json={
+                    "investigations": [],
+                    "studies": [],
+                    "assays": [],
+                    "questionnaires": [],
+                },
+            ),
+            httpx.Response(200, json={**me, **identity}),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = server.create_server()
+    asyncio.run(
+        app.call_tool("set_working_scope", {"scope": "online", "connect_now": True})
+    )
+    with pytest.raises(ToolError, match="unverified_author"):
+        asyncio.run(
+            app.call_tool(
+                "create_online_record", {"level": "investigation", "title": "Test"}
+            )
+        )
+    assert not confirm.called and all(
+        c.args[0].method == "GET" for c in send.call_args_list
+    )

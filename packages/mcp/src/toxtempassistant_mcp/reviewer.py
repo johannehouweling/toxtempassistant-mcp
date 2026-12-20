@@ -27,12 +27,16 @@ def open_review(folder: Path) -> None:
 
 
 def confirm_write(
-    destination: str, title: str, details: str, comparison: list[dict] | None = None
+    destination: str,
+    title: str,
+    details: str,
+    comparison: list[dict] | None,
+    author_email: str,
 ) -> Future[bool]:
     """Only the browser can approve the displayed immutable operation."""
     decision: Future[bool] = Future()
     show_review(
-        {"title": title, "comparison": comparison},
+        {"title": title, "comparison": comparison, "author_email": author_email},
         [({"id": "", "text": destination}, {"text": details, "source": "", "quote": ""})],
         decision=decision,
     )
@@ -182,6 +186,9 @@ def show_review(
                     "question": question["text"],
                     "text": answer["text"],
                     "comparison": state.get("comparison"),
+                    "author_email": state.get("author_email")
+                    if decision is not None
+                    else None,
                     "source": answer["source"],
                     "quote": answer["quote"],
                     "reviewed": bool(answer.get("reviewed")),
