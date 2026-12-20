@@ -1,72 +1,59 @@
 # Try your first draft
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) to install the preview and a desktop AI app that supports local MCP tools. For example, in [LM Studio](https://lmstudio.ai/docs/app/mcp), load a model that supports tool use. You don’t need a ToxTempAssistant account for this example.
+Install once. You can then start a draft, choose documents and reopen previous work from your chat. **You don’t need to move your documents or create a project folder.**
 
 ## 1. Install the preview
 
-[Download the project ZIP](https://github.com/johannehouweling/toxtempassistant-mcp/archive/refs/heads/main.zip) and extract it. Open the extracted folder that contains `pyproject.toml`. Keep it somewhere you won’t move or delete it.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and an AI app that supports local MCP tools. For example, in [LM Studio](https://lmstudio.ai/docs/app/mcp), load a model that supports tools.
 
-Open a terminal **in that folder**. On Windows, right-click inside the folder and choose **Open in Terminal** (PowerShell). On macOS or Linux, open Terminal, type `cd ` with a space, drag the folder into the window and press Enter.
+[Download the ZIP](https://github.com/johannehouweling/toxtempassistant-mcp/archive/refs/heads/main.zip) and extract it. Keep the extracted software somewhere permanent. Open the folder containing `pyproject.toml`.
 
-Run these commands one line at a time. The first downloads the software and can take a few minutes.
-
-```sh
-uv sync --locked --all-packages --python 3.12
-uv run --no-sync toxtempassistant-mcp --version
-```
-
-If you see a version number, you’re ready. Keep this terminal open. If you already have an assay online, [follow the connected guide](connected.md) instead of step 2.
-
-## 2. Create a practice folder
-
-The following command makes a new folder called `tta-example` in your home folder and adds one fictional note. Run it only once. If the folder already exists, choose a different name in both commands.
+On Windows, right-click inside it and choose **Open in Terminal**. On macOS or Linux, open Terminal, type `cd ` with a space, drag the folder into the window and press Enter. Run these commands one at a time:
 
 ```sh
-uv run --no-sync python -c "from pathlib import Path; p=Path.home()/'tta-example'; p.mkdir(); (p/'notes.txt').write_text('The internal title is Example record for review.', encoding='utf8'); print(p)"
-uv run --no-sync toxtempassistant-mcp --folder "$HOME/tta-example" init Example notes.txt
+uv sync --locked --all-packages --python 3.14 --managed-python
+uv run --no-sync toxtempassistant-mcp config
 ```
 
-The first command prints the folder location. The second prepares your draft. It’s normal for it to finish without printing anything.
+The first command installs the preview. The second prints your settings. Copy those settings into the **MCP configuration** of your AI app, not the chat. In [LM Studio](https://lmstudio.ai/docs/app/mcp), open the MCP configuration editor. If you already have other servers, add only the `toxtempassistant` entry inside `mcpServers`. Save and enable the connection. Other apps may use a different settings format.
 
-## 3. Connect your AI app
+**Use this connection only with trusted apps.** It can list all your managed drafts and read the documents registered to them, including in future chats. It cannot browse arbitrary files. Separate tools in your AI app may have their own permissions.
 
-Run this command in the same terminal. It prints the settings for your computer, **not** something to paste into the chat.
+## 2. Try it in chat
 
-```sh
-uv run --no-sync python -c "import json,shutil,sys; from pathlib import Path; print(json.dumps({'mcpServers':{'toxtempassistant':{'command':shutil.which('toxtempassistant-mcp'),'args':['--folder',str(Path(sys.argv[1]).resolve()),'serve']}}},indent=2))" "$HOME/tta-example"
-```
+Save a plain text file called `notes.txt` anywhere you like with this one line:
 
-In LM Studio, open the [MCP configuration editor](https://lmstudio.ai/docs/app/mcp). If you have no other servers, paste the printed settings and save. If you already have servers, add only the `toxtempassistant` entry inside the existing `mcpServers` list. Enable it in your chat. Other apps may use a different settings format.
+> The internal title is Example record for review.
 
-Now [try the example prompt and check the result](../README.md#what-can-i-ask). Your app may ask permission to read the note or save files. Check that it’s using the folder you chose.
+In your AI app, say:
+
+> Start a new local ToxTemp called Practice. Let me select my note. Answer only question 1.1 with a supporting quote, then open the review window.
+
+Select the note when the file window opens. Check the names and confirm. If you cancel, nothing is added. To add files from another location, say **“Let me choose another document for Practice.”** You can also ask to select a folder. That includes supported files directly in the folder, not subfolders. Select up to 12 files at a time.
+
+You can use PDFs with selectable text, Word documents (`.docx`), UTF-8 plain text (`.txt`) and Markdown (`.md`). Scanned images need text recognition first. Your originals stay in place; the draft remembers their locations. If two files have the same name, the second gets a label such as `notes (2).txt` without renaming the original.
 
 ## Review your draft
 
-Disable the ToxTempAssistant connection in your AI app before reviewing. In the same terminal, run:
+In the review window, compare the proposed title with the quotation. Choose **Accept locally** to protect an answer, **Reject proposal** to remove the local suggestion or **Skip** to leave it unchanged. Close the window before asking for more edits.
 
-```sh
-uv run --no-sync toxtempassistant-mcp --folder "$HOME/tta-example" review
-```
+Tell the assistant **“Export Practice and let me choose where to save it.”** Select a destination. Open the new `ToxTemp-…` subfolder there. `toxtemp.md` is readable in a text editor; `toxtemp.jsonld` is for software. Both include quotes. Re-export after further changes.
 
-For each proposal, type `accept` to protect it locally, `reject` to remove the local proposal, or `skip` to decide later. Press Enter after each choice. Reconnect the app and ask it to export again to see the updated decisions.
-
-- `toxtemp.md` is the readable copy. `toxtemp.jsonld` is for software that reads structured data.
-- Keep the hidden `.tta.json` file with your documents. It contains the working draft. Editing an export won’t change that draft.
-
-## Use your own files
-
-Create a new private folder for each assay. Put the documents directly inside it. Supported files are PDFs with selectable text, Word documents (`.docx`), plain text (`.txt`) and Markdown (`.md`). Scanned images need text recognition first.
-
-For example, if your home folder contains a folder named `My assay` with two documents, use:
-
-```sh
-uv run --no-sync toxtempassistant-mcp --folder "$HOME/My assay" init "My assay" "Method.pdf" "Notes.docx"
-```
-
-Replace the names with your own. Repeat step 3 and the review command using your new folder instead of `tta-example`. Only open one copy of a draft at a time.
+Next time, say **“Show my drafts and reopen Practice.”** Drafts are saved automatically on this computer, separately from exports. To work on another assay, simply ask for a new draft. For online records, see [connected assays](connected.md).
 
 ## If something goes wrong
 
-- **`uv` not found:** Install [uv](https://docs.astral.sh/uv/getting-started/installation/), close the terminal and open a new one in the project folder.
-- **The assistant can’t see the note:** Ask it to list the available ToxTemp sections and source names. If `notes.txt` is missing, check the selected folder and make sure your model supports tools.
-- **A source changed:** Keep your original draft. Start a new folder for revised documents so the old quotes stay tied to the original files.
+- **No file window?** Check behind your AI app. You need a graphical desktop and Python with Tk. If you use a remote computer, the window opens on the computer running the tool.
+- **A file moved or changed?** Ask the assistant to check the sources. Restore the original at its old location, or keep the old draft and start another for the revised documents. An uncited source can be detached without deleting the file.
+- **Already used the older preview?** Your `--folder` setup still works with that folder. It does not automatically import those drafts into the new list.
+
+### Terminal fallback
+
+If windows are unavailable, run these commands from the software folder. Replace `ID` with the draft ID printed by `drafts`, and replace the example paths with your own. Avoid editing the same draft in chat at the same time.
+
+```sh
+uv run --no-sync toxtempassistant-mcp drafts
+uv run --no-sync toxtempassistant-mcp --draft ID add "$HOME/Documents/notes.txt"
+uv run --no-sync toxtempassistant-mcp --draft ID review
+uv run --no-sync toxtempassistant-mcp --draft ID export "$HOME/Documents"
+```

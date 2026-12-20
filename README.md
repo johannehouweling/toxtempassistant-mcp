@@ -16,16 +16,17 @@ The desktop preview needs an AI app that can run local tools using MCP (Model Co
 
 ## What can I ask?
 
-Once you’ve [connected the example folder](docs/getting-started.md), paste this into your AI chat:
+After [one-time setup](docs/getting-started.md), keep your files where they are. Try this in chat:
 
-> Read my example note. Answer only question 1.1 of the ToxTemp. Save the title with an exact quote from the note, check the draft, and export it. Leave the other questions unanswered.
+> Start a local draft called Practice and let me select my example note. Answer only question 1.1 of the ToxTemp. Save the title with an exact quote from the note, check the draft, and ask where to export it. Leave the other questions unanswered.
 
-Open **`toxtemp.md`** in the example folder with a text editor. Look for **Example record for review** under question 1.1, followed by the quote from `notes.txt`. The other questions should still say *Unanswered*. That’s expected.
+Open **`toxtemp.md`** in the new export folder with a text editor. Look for **Example record for review** under question 1.1, followed by the quote from `notes.txt`. The other questions should still say *Unanswered*. That’s expected.
 
 A matching quote means the words occur in the document. **You still decide whether they support the answer.** [Review your draft](docs/getting-started.md#review-your-draft) before sharing it.
 
 ## Where do my documents go?
 
+- **Local library:** An app connected to your library can access all its drafts and their registered documents. Use only trusted apps.
 - **Local draft:** This tool does not upload your files to ToxTempAssistant. Your AI app sees the text it requests. A cloud model may send that text to its provider. For confidential work, use an approved local model and check your app’s data-sharing settings.
 - **Connected draft:** You choose when to send changed answers to the web app. Read them before confirming: an answer can reveal private information even when the original file is not sent.
 - **Exports:** Both exported files include supporting quotes and source names. Check them before sending them to anyone.
