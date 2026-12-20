@@ -44,7 +44,7 @@ Your local draft list is separate. An empty list on your computer says nothing a
 
 On a site with authoring enabled, ask **“Create My Test Assay online. Show me the available studies and questionnaires.”** Choose **creating records** and/or **saving draft answers** on the website when connecting. If already connected, ask to change online access. Replacing the grant affects other clients.
 
-Choose a study or name a new investigation and study. With creation access, an explicit request can create the whole hierarchy at once, without another prompt. Say **“Prepare only”** to review a temporary plan first. The default MCP limit is two of each record type per hour. To draft answers, ask to open the assay, choose documents and prepare proposals. Check the answers and quotations before approving submission. Only the website can mark answers accepted. [See online authoring and temporary workspace limits](docs/connected.md#author-online).
+Choose a study or name a new investigation and study. With creation access, an explicit request can create the whole hierarchy at once, without another prompt. Say **“Prepare only”** to review a temporary plan first. The default MCP limit is two of each record type per hour. To draft answers, ask to open the assay, choose documents and prepare proposals. Check each answer and quotation in the browser. **Approve and save** syncs that draft automatically. Pause and explicitly resume unfinished work. Only the website can mark answers accepted. [See online authoring, sync and recovery](docs/connected.md#author-online).
 
 ## Try your first draft
 
