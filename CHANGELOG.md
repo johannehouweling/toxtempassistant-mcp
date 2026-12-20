@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-20)
+
+### Features
+
+- **mcp**: Connect privately and browse live online ToxTemps from chat
+  ([`43dc73c`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/43dc73c0b7779780e707a5f67c422e5b9eb1b00b))
+
+
 ## v0.2.0 (2026-12-20)
 
 ### Documentation
