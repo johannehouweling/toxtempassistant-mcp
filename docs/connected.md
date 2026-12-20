@@ -6,7 +6,7 @@ Use this route for an existing assay, including one shared with you. If you only
 
 1. Complete [installation](../README.md#install-once). Ask your assistant: **“Are we connected online? Connect and list my online ToxTemps.”** Signing in on the website alone does not connect your AI app.
 2. Sign in to [ToxTempAssistant](https://toxtempassistant.vhp4safety.nl/) with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access (preview)**.
-3. Issue a personal access grant. Leave draft permission unchecked. Paste it into the **ToxTempAssistant — Connect online** window and click **Connect for reading**. Never paste it into chat or AI settings. The grant lasts one hour. Creating another replaces it.
+3. Choose **Create grant** in the Local MCP access dialog. Leave draft permission off for browsing. Click **Copy**, paste into the **ToxTempAssistant — Connect online** window and click **Connect for reading**. Never paste it into chat or AI settings. New grants last 12 hours. **Replace grant** disconnects clients using the previous one.
 
 4. When you finish, say **“I’m ready. Check my connection and list my online ToxTemps.”** The assistant can respond while you sign in. The same window stays open for up to six minutes, including two automatic two-minute extensions. If it closes before you finish, ask to connect again. Cancel stops the attempt.
 
