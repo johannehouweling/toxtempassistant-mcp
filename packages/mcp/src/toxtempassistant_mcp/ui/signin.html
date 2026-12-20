@@ -122,7 +122,7 @@
           headers:{'Content-Type':'application/json','X-TTA-Request':key},body:JSON.stringify({action,grant})});
         if (!response.ok) throw new Error();
         if (action === 'cancel') finish('Sign-in cancelled', 'You can close this tab.');
-        else finish('Grant received', 'Return to your AI chat and say “I’m ready. Check my connection and show my online ToxTemps.” Your assistant will verify access.');
+        else finish('Grant received', 'You can close this tab. Your assistant will check access. If your chat has paused, ask it to check the connection.');
       } catch {
         finish('Could not confirm sign-in', 'Return to your assistant, check the connection and ask to reconnect if needed.');
       }

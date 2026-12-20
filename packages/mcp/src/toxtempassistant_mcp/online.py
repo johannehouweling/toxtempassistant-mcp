@@ -1,5 +1,6 @@
 """Read live online records without implicitly creating a local working copy."""
 
+import asyncio
 import os
 import re
 import time
@@ -13,6 +14,9 @@ from .signin import SignIn, request_grant
 from .vault import Vault
 
 DEFAULT_ORIGIN = "https://toxtempassistant.vhp4safety.nl"
+# Reserve time for the browser launch and verification on 60-second clients.
+WAIT_SLICE = 20.0
+POLL_INTERVAL = 0.25
 CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
@@ -40,9 +44,10 @@ def register_online(server: FastMCP) -> None:
             return {
                 "connected": False,
                 "pending": True,
-                "requires_user": True,
+                "requires_user": False,
+                "next_tool": "get_connection_status",
                 "storage": vault.storage,
-                "next": "The local sign-in page confirmed it loaded. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
+                "next": "The browser is still waiting for sign-in. Call get_connection_status now, without waiting for a chat reply. Each call waits locally. Repeat only while pending=true. Never ask for credentials or reopen the tab.",
             }
         pending = None
         if not value:
@@ -152,10 +157,25 @@ def register_online(server: FastMCP) -> None:
             user=True,
         )
 
-    @server.tool()
-    def get_connection_status() -> dict:
-        """Are we connected online? Check desktop access, not the browser login or local drafts."""
+    async def wait_for_status(deadline: float) -> dict:
+        # Only poll the local helper. Do not contact the website until it finishes.
+        window = pending
         waiting = finish_signin()
+        while waiting and waiting.get("pending"):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return waiting
+            await asyncio.sleep(min(POLL_INTERVAL, remaining))
+            if pending is not window:
+                if not grant:
+                    return {
+                        "connected": False,
+                        "cancelled": True,
+                        "next": "Sign-in stopped. Do not reopen the tab.",
+                    }
+                waiting = None
+                break
+            waiting = finish_signin()
         if waiting:
             return waiting
         if not grant:
@@ -184,14 +204,20 @@ def register_online(server: FastMCP) -> None:
         }
 
     @server.tool()
-    def connect_account() -> dict:
-        """Open a local browser sign-in tab on request. No credentials or URL in chat."""
+    async def get_connection_status() -> dict:
+        """Check online access. While pending, call again without asking for chat confirmation."""
+        return await wait_for_status(time.monotonic() + WAIT_SLICE)
+
+    @server.tool()
+    async def connect_account() -> dict:
+        """Open sign-in once with consent. Follow pending with get_connection_status, not a chat question."""
         nonlocal pending, grant
+        deadline = time.monotonic() + WAIT_SLICE
         if not grant and pending is None:
             grant = vault.restore()
         if not grant and pending is None:
             pending = request_grant(origin, vault.storage)
-        return get_connection_status()
+        return await wait_for_status(deadline)
 
     @server.tool()
     def disconnect_account() -> dict:

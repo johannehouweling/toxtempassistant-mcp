@@ -36,6 +36,7 @@ def create_server(root: Path | None = None) -> FastMCP:
             "Use get_template for the configured draft."
             if fixed
             else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. For local work use list_drafts or start_draft and pass draft_id. "
+            "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
         ),

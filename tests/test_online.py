@@ -40,12 +40,40 @@ def test_slow_signin_and_two_network_retries(monkeypatch):
     )
     monkeypatch.setattr(httpx.Client, "send", send)
     app = create_server()
-    assert call(app, "connect_account")["pending"]
+    assert call(app, "connect_account")["connected"]
     assert launch.call_args.args[1] == "session"
-    assert call(app, "connect_account")["pending"]
-    assert not send.called
-    assert call(app, "get_connection_status")["connected"]
+    assert window.result.call_count == 3
     assert launch.call_count == 1 and send.call_count == 3
+
+
+def test_long_signin_continues_without_chat_confirmation(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(online, "WAIT_SLICE", 0.03)
+    window = Mock(result=Mock(return_value=None))
+    launch = Mock(return_value=window)
+    monkeypatch.setattr(online, "request_grant", launch)
+    send = Mock(return_value=httpx.Response(200, json={"id": 4}))
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = create_server()
+    waiting = call(app, "connect_account")
+    assert waiting["pending"] and not waiting["requires_user"]
+    assert waiting["next_tool"] == "get_connection_status"
+    assert not send.called
+    window.result.side_effect = [None, "tta_mcp_example"]
+    assert call(app, waiting["next_tool"])["connected"]
+    assert send.call_count == 1 and launch.call_count == 1
+
+
+def test_cancelling_while_waiting_stops_without_verification(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    window = Mock(result=Mock(side_effect=[None, ""]))
+    monkeypatch.setattr(online, "request_grant", Mock(return_value=window))
+    send = Mock()
+    monkeypatch.setattr(httpx.Client, "send", send)
+    assert call(create_server(), "connect_account")["cancelled"]
+    assert not send.called
 
 
 def test_local_is_not_online(tmp_path, monkeypatch):
@@ -68,6 +96,7 @@ def test_local_is_not_online(tmp_path, monkeypatch):
 def test_disconnect_closes_pending_window(monkeypatch):
     from toxtempassistant_mcp import online
 
+    monkeypatch.setattr(online, "WAIT_SLICE", 0.01)
     window = Mock(result=Mock(return_value=None))
     monkeypatch.setattr(online, "request_grant", lambda origin, storage: window)
     app = create_server()
