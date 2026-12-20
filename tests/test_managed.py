@@ -95,3 +95,27 @@ def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
     assert call("check_draft", draft_id=draft)["invalid"] == ["1.1"]
     a.unlink()
     assert call("check_sources", draft_id=draft)["sources"] == {"note.txt": "unavailable"}
+
+
+def test_review_opens_only_human_channel(tmp_path, monkeypatch):
+    from toxtempassistant_mcp import server
+
+    monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
+    app = server.create_server()
+    tools = {t.name: t for t in asyncio.run(app.list_tools())}
+    assert set(tools["review_draft"].inputSchema["properties"]) == {"draft_id"}
+    assert "accept" not in tools and "sync_draft" not in tools
+    draft = json.loads(
+        asyncio.run(app.call_tool("start_draft", {"title": "Review"}))[0].text
+    )["draft_id"]
+    args = {"question": "1.1", "abstain": True, "draft_id": draft}
+    asyncio.run(app.call_tool("save_answer", args))
+    monkeypatch.setattr(server, "open_review", lambda folder: None)
+    asyncio.run(app.call_tool("review_draft", {"draft_id": draft}))
+    asyncio.run(app.call_tool("save_answer", args))
+    from toxtempassistant_core import review
+
+    monkeypatch.setattr("builtins.input", lambda prompt: "accept")
+    review(tmp_path / "drafts" / draft)
+    with pytest.raises(Exception, match="protected"):
+        asyncio.run(app.call_tool("save_answer", args))

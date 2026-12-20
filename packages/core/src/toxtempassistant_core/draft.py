@@ -226,6 +226,22 @@ def report(root: Path, state: dict) -> dict:
     return {"missing": missing, "invalid": invalid, "unverified": unverified}
 
 
+def decide(root: Path, key: str, shown: dict, decision: str) -> None:
+    """Record a human decision only if the displayed proposal is still current."""
+    state = load(root)
+    answer = state["answers"].get(key)
+    if not answer or answer != shown:
+        raise ValueError("The proposal changed. Reopen the draft to review it.")
+    if decision == "accept":
+        verify(root, state, answer)
+        answer["reviewed"] = datetime.now(UTC).isoformat()
+    elif decision == "reject":
+        del state["answers"][key]
+    else:
+        return
+    write(root / ".tta.json", json.dumps(state))
+
+
 def review(root: Path) -> None:
     """Review locally without granting MCP tools a human decision operation."""
     state = load(root)
@@ -234,20 +250,13 @@ def review(root: Path) -> None:
         answer = state["answers"].get(key)
         if not answer:
             continue
-        verify(root, state, answer)
         sys.stdout.write(
             json.dumps({"question": q["text"], "proposal": answer}, indent=2) + "\n"
         )
         decision = input(
             "accept locally, reject proposal, or skip [accept/reject/skip]: "
         )
-        if decision == "accept":
-            answer["reviewed"] = datetime.now(UTC).isoformat()
-        elif decision == "reject":
-            del state["answers"][key]
-        else:
-            continue
-        write(root / ".tta.json", json.dumps(state))
+        decide(root, key, answer, decision)
 
 
 def export(root: Path, state: dict, *, destination: Path | None = None) -> None:

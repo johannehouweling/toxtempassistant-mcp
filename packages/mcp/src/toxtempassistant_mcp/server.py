@@ -19,6 +19,7 @@ from toxtempassistant_core.draft import remove_source as forget
 
 from .library import allocate, drafts, export_to, resolve, summary
 from .picker import pick
+from .reviewer import open_review
 
 
 def create_server(root: Path | None = None) -> FastMCP:
@@ -85,6 +86,18 @@ def create_server(root: Path | None = None) -> FastMCP:
             """Detach an uncited source when requested. Does not delete the original."""
             forget(resolve(draft_id), name)
             return {"removed": name}
+
+        @server.tool()
+        def review_draft(draft_id: str) -> dict:
+            """Open local review for a person. Wait for them to finish before editing or exporting."""
+            directory = resolve(draft_id)
+            if not load(directory)["answers"]:
+                return {"opened": False, "reason": "No local proposals yet"}
+            open_review(directory)
+            return {
+                "opened": True,
+                "next": "Wait for the researcher to finish reviewing.",
+            }
 
     @server.tool()
     def get_template(section: str = "", draft_id: str = "") -> dict:
