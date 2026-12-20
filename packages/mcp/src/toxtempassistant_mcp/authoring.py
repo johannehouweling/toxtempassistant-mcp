@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import shutil
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
@@ -49,6 +48,7 @@ class Authoring:
             self.prepare_online_assay,
             self.submit_online_answers,
             self.check_online_write,
+            self.pause_online_work,
             self.discard_online_work,
         ):
             server.tool()(method)
@@ -78,15 +78,29 @@ class Authoring:
             )
         return self.temp.folder
 
-    def discard_online_work(self, draft_id: str) -> dict:
-        """Discard unsubmitted work only on explicit request. Does not modify the website."""
-        folder = self.target(draft_id)
+    def pause_online_work(self, draft_id: str) -> dict:
+        """Leave the online session without deleting the working copy or uploading proposals."""
+        self.target(draft_id)
         self.reset()
-        shutil.rmtree(folder)
         return {
-            "discarded": True,
-            "next": "Open the online assay again for a fresh snapshot.",
+            "paused": True,
+            "session_id": draft_id,
+            "next": "Open the original assay and explicitly resume this session when ready.",
         }
+
+    def discard_online_work(self, draft_id: str) -> dict:
+        """Ask the researcher in the browser before deleting this local working copy."""
+        state = load(self.target(draft_id))
+        return self.preview(
+            "discard",
+            {
+                "discard": True,
+                "session": draft_id,
+                "unsaved": len(payload(state)["changes"]),
+            },
+            "Discard working copy",
+            f"{state['title']} · {draft_id}",
+        )
 
     def list_online_isa(self, query: str = "") -> dict:
         """List eligible investigation and study parents and questionnaire IDs. Rank all names; confirm ambiguous choices."""
@@ -140,7 +154,7 @@ class Authoring:
         account = self.context.account["account_id"]
         identity = validate_account(self.fetch("me/?approval=1"))
         email = identity.get("author_email")
-        permission = "create" if path == "isa/" else "drafts"
+        permission = "create" if path in ("isa/", "discard-plan") else "drafts"
         if (
             identity["id"] != account
             or not identity["permissions"][permission]
@@ -251,9 +265,13 @@ class Authoring:
         }
 
     def discard_online_creation(self) -> dict:
-        """Forget the staged hierarchy on request. Does not change the website."""
-        self.context.staged_creation.clear()
-        return {"discarded": True, "next": "Nothing was created online."}
+        """Ask the researcher in the browser before discarding the staged plan."""
+        return self.preview(
+            "discard-plan",
+            {"discard": True, "plan": self.context.staged_creation.copy()},
+            "Discard staged plan",
+            self.context.staged_creation["title"],
+        )
 
     def review_online_creation(self) -> dict:
         """When ready, open a single browser approval for all staged ISA records. No changes before approval."""
@@ -381,6 +399,13 @@ class Authoring:
         """Show the exact proposed text and revisions to the researcher before submitting draft answers."""
         folder = self.target(draft_id)
         state = load(folder)
+        if "outgoing" in state:
+            raise Problem(
+                "reconciliation_required",
+                "An earlier submission needs checking.",
+                "Pause, check the website and explicitly resume before reviewing again.",
+                user=True,
+            )
         body = payload(state)
         if not body["changes"]:
             return {"saved": 0, "next": "No changed proposals to send."}
@@ -459,6 +484,20 @@ class Authoring:
             return {
                 "cancelled": True,
                 "next": "Nothing sent. Stop and wait for the researcher.",
+            }
+        if pending.path == "discard-plan":
+            self.context.staged_creation.clear()
+            return {"discarded": True}
+        if pending.path == "discard":
+            folder = self.target(pending.body["session"])
+            (folder / ".tta.json").unlink()
+            self.reset()
+            (folder / ".lease").unlink(missing_ok=True)
+            if not any(folder.iterdir()):
+                folder.rmdir()
+            return {
+                "discarded": True,
+                "next": "Working copy removed. Original files and website records are unchanged.",
             }
         return self.send_creation(pending.body)
 

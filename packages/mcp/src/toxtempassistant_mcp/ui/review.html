@@ -109,7 +109,11 @@
       el('identity').hidden = false;
       el('question').textContent = item.question;
       el('question').className = 'fs-lg fg-secondary mb-4';
-      if (item.comparison) {
+      const discard = !item.comparison && JSON.parse(item.text).discard;
+      if (discard) {
+        const record = JSON.parse(item.text);
+        el('comparison').textContent = record.plan ? JSON.stringify(record.plan) : `${record.unsaved} unsaved proposals. This removes the entire local working copy.`;
+      } else if (item.comparison) {
         for (const entry of item.comparison) showAnswer(entry, true);
       } else {
         const record = JSON.parse(item.text);
@@ -128,7 +132,8 @@
         }
         el('comparison').append(fields);
       }
-      el('payload').hidden = false;
+      el('payload').hidden = Boolean(discard);
+      if (discard) el('accept').className = 'btn-solid theme-danger btn-lg';
       el('data').textContent = item.text;
       el('skip').hidden = el('reject').hidden = true;
       el('accept').textContent = item.sync ? 'Approve and save' : item.title;
@@ -141,7 +146,7 @@
       }
       el('close').textContent = item.sync ? 'End review' : 'Cancel';
       el('notice').className = 'alert theme-info mt-4 mb-0';
-      el('notice').textContent = item.comparison ? 'Approved answers save automatically as drafts. Ending review does not undo approvals. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
+      el('notice').textContent = discard ? 'This cannot be undone. Original documents and website records will not change.' : item.comparison ? 'Approved answers save automatically as drafts. Ending review does not undo approvals. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
     }
 
     function finish(message, color) {
@@ -166,7 +171,7 @@
           if (item.sync) return finish(item.sync.pending_sync ? 'Saving approved drafts in the background. Check the result in your assistant.' : 'Review ended. Check sync status in your assistant.', 'info');
           if (!item.online) return finish('Review ended. You can close this tab and return to your assistant.', 'success');
           if (!item.approved) return finish('Cancelled. Nothing was sent.', 'secondary');
-          return finish('Approved. Return to chat to check the submission result.', 'success');
+          return finish('Approved. Return to chat to check the result.', 'success');
         }
         index = item.index;
         el('message').hidden = true;

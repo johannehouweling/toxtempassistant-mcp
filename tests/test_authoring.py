@@ -166,6 +166,14 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
         "changes": {"1": {"revision": None, "text": "Example", "abstained": False}},
     }
     assert not list((tmp_path / "drafts").glob("*"))
+    call("pause_online_work", draft_id=draft)
+    call("open_assay", assay_id=7)
+    call("prepare_online_assay", assay_id=7, resume_session=draft)
+    assert call("discard_online_work", draft_id=draft)["pending"]
+    assert (tmp_path / "sessions" / draft).exists()
+    assert call("check_online_write")["discarded"]
+    assert not (tmp_path / "sessions" / draft).exists()
+    assert len(posts) == 2
 
 
 @pytest.mark.parametrize(

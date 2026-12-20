@@ -57,6 +57,7 @@ class WorkingContext:
                     "save_answer",
                     "check_draft",
                     "submit_online_answers",
+                    "pause_online_work",
                     "discard_online_work",
                 }
             tools |= BROWSE
@@ -126,7 +127,7 @@ class WorkingContext:
                 if self.awaiting
                 else "Prepared on this computer only. Use review_online_creation when ready, or revise with create_online_record. Never submit automatically."
                 if self.staged_creation
-                else "Use the online draft_id for sources and proposals. Submit with submit_online_answers."
+                else "Use the online draft_id for sources and proposals. Open browser review with submit_online_answers; approved answers save automatically. Pause to keep the session."
                 if self.checkout
                 else "Use list_online_isa for creation or open_assay for drafting. If grant rights are missing, offer change_online_access with consent. Website permissions still apply."
                 if self.account
