@@ -10,7 +10,7 @@ from mcp.client.stdio import stdio_client
 def test_stdio_working_scope(tmp_path):
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "toxtempassistant_mcp"],
+        args=["-m", "toxtempassistant_mcp", "--dynamic-tools"],
         env={
             **os.environ,
             "TOXTEMPASSISTANT_HOME": str(tmp_path),
@@ -89,7 +89,7 @@ def test_cached_host_still_enforces_scope():
     assert names == {t.name for t in asyncio.run(app.list_tools())}
 
 
-def test_cline_can_keep_initial_catalog(tmp_path):
+def test_any_host_can_keep_initial_catalog(tmp_path):
     from mcp.types import Implementation
 
     params = StdioServerParameters(
@@ -107,7 +107,7 @@ def test_cline_can_keep_initial_catalog(tmp_path):
         async with (
             stdio_client(params) as streams,
             ClientSession(
-                *streams, client_info=Implementation(name="Cline", version="1")
+                *streams, client_info=Implementation(name="generic-desktop", version="1")
             ) as session,
         ):
             await session.initialize()
@@ -159,6 +159,6 @@ def test_explicit_connect_choice_opens_once(monkeypatch):
         assert (
             result["scope"] == "online"
             and result["pending"]
-            and result["next_tool"] == "get_connection_status"
+            and result["next_tool"] == "get_working_context"
         )
     assert launch.call_count == 1

@@ -24,11 +24,19 @@ def run() -> None:
     parser.add_argument(
         "--version", action="version", version=version("toxtempassistant-mcp")
     )
-    parser.add_argument(
+    discovery = parser.add_mutually_exclusive_group()
+    discovery.add_argument(
+        "--dynamic-tools",
+        dest="static_tools",
+        action="store_false",
+        help="Only for hosts that refresh tools after every listChanged notification",
+    )
+    discovery.add_argument(
         "--static-tools",
         action="store_true",
         help="Advertise all tools to caching hosts; still enforce working scope",
     )
+    parser.set_defaults(static_tools=True)
     location = parser.add_mutually_exclusive_group()
     location.add_argument("--folder", type=Path)
     location.add_argument("--draft", help="Managed draft ID from drafts")

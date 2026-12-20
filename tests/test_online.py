@@ -441,3 +441,25 @@ def test_contract_change_withdraws_tools_and_explains_which_side_to_update(
         and not context["connection"]["verified"]
     )
     assert send.call_count == 2
+
+
+def test_context_alone_completes_pending_browser_login(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(online, "WAIT_SLICE", 0)
+    window = Mock(result=Mock(return_value=None))
+    launch = Mock(return_value=window)
+    send = Mock(return_value=httpx.Response(200, json=account_response(create=True)))
+    monkeypatch.setattr(online, "request_grant", launch)
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = create_server()
+    assert call(app, "set_working_scope", scope="online", connect_now=True)["pending"]
+    for _ in range(2):
+        assert call(app, "get_working_context")["connection"]["pending"]
+    assert not send.called
+    window.result.return_value = "tta_mcp_example"
+    context = call(app, "get_working_context")
+    assert context["connection"]["verified"] and not context["connection"]["pending"]
+    assert "create_online_record" in context["available_actions"]
+    assert call(app, "get_working_context")["connection"]["verified"]
+    assert send.call_count == launch.call_count == 1

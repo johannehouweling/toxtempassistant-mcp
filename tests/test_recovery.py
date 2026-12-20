@@ -12,7 +12,7 @@ from mcp.client.stdio import stdio_client
 def test_every_tool_has_recovery_over_stdio(tmp_path):
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "toxtempassistant_mcp"],
+        args=["-m", "toxtempassistant_mcp", "--dynamic-tools"],
         env={**os.environ, "TOXTEMPASSISTANT_HOME": str(tmp_path)},
     )
 

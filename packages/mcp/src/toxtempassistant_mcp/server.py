@@ -42,7 +42,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
             "Use get_template for the configured draft."
             if fixed
             else "Start with get_working_context. If undecided, select the requested scope with set_working_scope; ask only if unclear using the exact choices returned, never Local Library or Online Library. When the researcher chooses Connect to the named website, use connect_now=true to start sign-in immediately. Follow next_tool before gathering assay details. Stay in scope until the researcher explicitly asks to switch. Never offer the other scope, even on failure. Refresh tools after changes. Online: inspect available_actions. For creation use list_online_isa and create_online_record. For editing use open_assay then prepare_online_assay. Offer change_online_access with consent if rights are missing. Browser approval is mandatory for every write; call check_online_write while pending. Never retry writes automatically. Local: confirm non-exact ISA matches and use explicit IDs. "
-            "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
+            "While sign-in is pending, call get_working_context without asking the user to reply. It verifies completed sign-in itself. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
         ),
@@ -103,11 +103,31 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
         return selection.result()
 
     if fixed is None:
-        author, cancel_pending, connect_account = register_online(server)
+        author, cancel_pending, connect_account, check_connection = register_online(
+            server
+        )
+
+        async def connection_context(*, start: bool) -> dict:
+            server.working.busy += 1
+            try:
+                status = await connect_account() if start else await check_connection()
+            finally:
+                server.working.busy -= 1
+            result = server.working.describe()
+            result.pop("next_tool", None)
+            result.pop("requires_user", None)
+            if status.get("pending"):
+                status.update(
+                    next_tool="get_working_context",
+                    next="Call get_working_context again now. It waits for browser completion and verifies access. Repeat only while pending=true. Do not ask for a chat reply or reopen sign-in.",
+                )
+            return {**result, **status}
 
         @server.tool()
-        def get_working_context() -> dict:
-            """Recover the active scope and available actions without reading either library."""
+        async def get_working_context() -> dict:
+            """Report available actions and complete a pending browser sign-in. Never launch a browser."""
+            if server.working.scope == "online" and server.working.signin_pending:
+                return await connection_context(start=False)
             return server.working.describe()
 
         @server.tool()
@@ -132,16 +152,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
                     # Ignore uncollected selections; switching cannot import or export.
                     selections.clear()
             if connect_now and not server.working.account:
-                server.working.busy += 1
-                try:
-                    status = await connect_account()
-                finally:
-                    server.working.busy -= 1
-                result = server.working.describe()
-                if not status.get("pending"):
-                    result.pop("next_tool", None)
-                    result.pop("requires_user", None)
-                return {**result, **status}
+                return await connection_context(start=True)
             return context
 
         @server.tool()

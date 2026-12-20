@@ -104,10 +104,14 @@ class WorkingContext:
             if self.checkout:
                 result["draft_id"] = self.checkout
             if not self.account:
-                result["next_tool"] = "get_connection_status"
+                result["next_tool"] = (
+                    "get_working_context"
+                    if self.signin_pending
+                    else "get_connection_status"
+                )
                 result["requires_user"] = False
             result["next"] = (
-                "Sign-in pending. Continue get_connection_status without waiting for a chat reply."
+                "Sign-in pending. Continue get_working_context without waiting for a chat reply."
                 if self.signin_pending
                 else "Call check_online_write to collect browser approval."
                 if self.awaiting

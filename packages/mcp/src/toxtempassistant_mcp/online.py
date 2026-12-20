@@ -25,7 +25,12 @@ CONNECT = "Ask whether to call connect_account. Use the local browser tab, never
 
 def register_online(
     server: DesktopServer,
-) -> tuple[Authoring, Callable[[], None], Callable[[], Awaitable[dict]]]:
+) -> tuple[
+    Authoring,
+    Callable[[], None],
+    Callable[[], Awaitable[dict]],
+    Callable[[], Awaitable[dict]],
+]:
     """Restore only this site's authorized grant on the first online request."""
     origin = str(
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
@@ -214,6 +219,8 @@ def register_online(
                         "cancelled": True,
                         "next": "Sign-in stopped. Do not reopen the tab.",
                     }
+                if server.working.account:
+                    return {"connected": True, "next": server.working.describe()["next"]}
                 waiting = None
                 break
             waiting = finish_signin()
@@ -428,4 +435,4 @@ def register_online(
         return {**info, "questions": items}
 
     author = Authoring(server, fetch, fetch)
-    return author, cancel_pending, connect_account
+    return author, cancel_pending, connect_account, get_connection_status
