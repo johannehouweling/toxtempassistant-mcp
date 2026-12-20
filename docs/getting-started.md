@@ -24,7 +24,7 @@ Next time, say **“Show my drafts and reopen Practice.”** Drafts are saved au
 
 ## If something goes wrong
 
-- **No file window?** Check behind your AI app. You need a graphical desktop and Python with Tk. If you use a remote computer, the window opens on the computer running the tool.
+- **No file window?** Check behind your AI app. On Windows or WSL, document selection uses Windows dialogs (enable Windows interop for WSL). Other desktops need Python with Tk. You have five minutes to select and confirm files. If your chat pauses, ask it to check sources for this draft, not to open another picker. If you use a remote computer, the window opens on the computer running the tool.
 - **A file moved or changed?** Ask the assistant to check the sources. Restore the original at its old location, or keep the old draft and start another for the revised documents. An uncited source can be detached without deleting the file.
 - **Already used the older preview?** Your `--folder` setup still works with that folder. It does not automatically import those drafts into the new list.
 

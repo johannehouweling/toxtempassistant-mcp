@@ -1,7 +1,10 @@
 """Local drafting and optional read-only online browsing over stdio."""
 
+import asyncio
 import json
+from concurrent.futures import Future
 from pathlib import Path
+from threading import Thread
 
 from mcp.server.fastmcp import FastMCP
 from toxtempassistant_core import (
@@ -22,6 +25,8 @@ from .online import register_online
 from .picker import pick
 from .recovery import DesktopServer
 from .reviewer import open_review
+
+PICK_WAIT = 10.0
 
 
 def create_server(root: Path | None = None) -> FastMCP:
@@ -86,11 +91,29 @@ def create_server(root: Path | None = None) -> FastMCP:
             folder = resolve(draft_id)
             return {**summary(folder), "sources": list(load(folder)["sources"])}
 
-        @server.tool()
-        def select_sources(draft_id: str, folder: bool = False) -> dict:
-            """Ask the researcher to choose files or a folder. Repeat for other locations."""
-            directory = resolve(draft_id)
-            paths = pick("folder" if folder else "files", load(directory)["title"])
+        selections: dict[Path, Future[list[Path]]] = {}
+
+        async def finish_selection(directory: Path) -> dict:
+            selection = selections[directory]
+            deadline = asyncio.get_running_loop().time() + PICK_WAIT
+            while not selection.done():
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    return {
+                        "pending": True,
+                        "requires_user": False,
+                        "next_tool": "check_sources",
+                        "draft_id": directory.name,
+                        "next": "Call check_sources with this draft_id while pending. Do not reopen the picker or ask for paths.",
+                    }
+                await asyncio.sleep(min(0.1, remaining))
+            if selections.get(directory) is not selection:
+                return {
+                    "sources": source_status(directory),
+                    "next": "Selection already handled. Do not reopen automatically.",
+                }
+            del selections[directory]
+            paths = selection.result()
             if not paths:
                 return {
                     "cancelled": True,
@@ -107,9 +130,33 @@ def create_server(root: Path | None = None) -> FastMCP:
             }
 
         @server.tool()
-        def check_sources(draft_id: str) -> dict:
+        async def select_sources(draft_id: str, folder: bool = False) -> dict:
+            """Open one local document picker. Continue pending requests with check_sources."""
+            directory = resolve(draft_id)
+            if directory not in selections:
+                title = load(directory)["title"]
+                selection: Future[list[Path]] = Future()
+
+                def choose() -> None:
+                    try:
+                        selection.set_result(pick("folder" if folder else "files", title))
+                    except Exception as exc:  # noqa: BLE001 - relay worker errors to MCP recovery
+                        selection.set_exception(exc)
+
+                Thread(target=choose, daemon=True).start()
+                selections[directory] = selection
+            return await finish_selection(directory)
+
+        @server.tool()
+        async def check_sources(draft_id: str) -> dict:
             """List each source alias and whether the original is available or changed."""
-            sources = source_status(resolve(draft_id))
+            directory = resolve(draft_id)
+            if directory in selections:
+                result = await finish_selection(directory)
+                if not result.get("pending"):
+                    result["sources"] = source_status(directory)
+                return result
+            sources = source_status(directory)
             return {
                 "sources": sources,
                 "next": (

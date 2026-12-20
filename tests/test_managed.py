@@ -136,3 +136,53 @@ def test_review_opens_only_human_channel(tmp_path, monkeypatch):
     review(tmp_path / "drafts" / draft)
     with pytest.raises(Exception, match="protected"):
         asyncio.run(app.call_tool("save_answer", args))
+
+
+def test_pending_picker_does_not_block_or_reopen(tmp_path, monkeypatch):
+    from threading import Event
+    from unittest.mock import Mock
+
+    from toxtempassistant_mcp import server
+
+    monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
+    monkeypatch.setattr(server, "PICK_WAIT", 0.04, raising=False)
+    ready = Event()
+    source = tmp_path / "test.txt"
+    source.write_text("test")
+    picker = Mock(side_effect=lambda *_: [source] if ready.wait(0.5) else [])
+    monkeypatch.setattr(server, "pick", picker)
+    app = server.create_server()
+
+    def call(tool, **kwargs):
+        return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)
+
+    draft = call("start_draft", title="A", investigation="I", study="S")["draft_id"]
+    assert call("select_sources", draft_id=draft)["pending"]
+    assert call("select_sources", draft_id=draft)["pending"]
+    assert call("check_sources", draft_id=draft)["pending"]
+    ready.set()
+    assert call("check_sources", draft_id=draft)["added"] == ["test.txt"]
+    assert picker.call_count == 1
+    assert call("check_sources", draft_id=draft)["sources"] == {"test.txt": "available"}
+
+
+def test_windows_picker_on_wsl(monkeypatch):
+    from subprocess import CompletedProcess
+
+    from toxtempassistant_mcp import picker
+
+    monkeypatch.setattr(picker, "is_wsl", lambda: True)
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "powershell.exe":
+            assert "OpenFileDialog" in cmd[-1] and "MessageBox" in cmd[-1]
+            assert "Private title" not in cmd[-1]
+            return CompletedProcess(cmd, 0, json.dumps([r"C:\My File.txt"]).encode())
+        assert cmd[0] == "wslpath"
+        return CompletedProcess(cmd, 0, b"/mnt/c/My File.txt\n")
+
+    monkeypatch.setattr(picker.subprocess, "run", run)
+    assert picker.pick("files", "Private title") == [Path("/mnt/c/My File.txt")]
+    assert len(calls) == 2
