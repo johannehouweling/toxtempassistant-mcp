@@ -45,7 +45,7 @@ toxtempassistant-mcp --folder "$folder" init Example notes.txt
 ```
 
 Or, **instead of init**, use a different folder to check out an existing assay.
-The operator must first apply the Django migrations (including 0052) on an HTTPS
+The operator must first apply the Django migrations (including `0053_personal_mcp_grant`) on an HTTPS
 deployment. Sign in normally with ORCID or password and open Account → Local MCP
 access (`/account/mcp/`). Confirm your email if needed. Issue a grant with draft
 permission only when needed. Each connected command prompts in your terminal;
