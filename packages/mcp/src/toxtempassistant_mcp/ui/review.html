@@ -1,102 +1,182 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local review · ToxTempAssistant</title>
-<style nonce="{{nonce}}">{{bootstrap}}</style>
-<style nonce="{{nonce}}">
-body { background:#f4f7f6; color:#193832; overflow-wrap:anywhere; }
-main { max-width:66rem; margin:auto; padding:clamp(1rem,4vw,3rem); }
-header { border-bottom:1px solid #c1d1cb; }
-h1, blockquote { font-family:Georgia,serif; }
-h1 { font-size:clamp(2rem,4vw,3rem); }
-progress { width:100%; accent-color:#006a59; height:.55rem; }
-#answer, blockquote { white-space:pre-wrap; line-height:1.65; }
-blockquote { border-left:3px solid #006a59; padding-left:1rem; font-size:1.15rem; }
-#accept { background:#006a59; color:white; }
-#accept:hover { background:#00483c; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review · ToxTempAssistant</title>
+  <style nonce="{{nonce}}">{{bootstrap}}</style>
+  <style nonce="{{nonce}}">
+    @layer custom {
+      main { max-inline-size: 56rem; overflow-wrap: anywhere; }
+      body { font-size: 1.125rem; line-height: 1.55; }
+      .review-card { border-block-start: .25rem solid var(--bs-primary-bg); }
+      .passage, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+      progress { inline-size: 100%; block-size: .6rem; accent-color: var(--bs-primary-bg); }
+      summary { cursor: pointer; }
+    }
+  </style>
+  <script nonce="{{nonce}}">
+    const mode = matchMedia('(prefers-color-scheme: dark)');
+    function theme() { document.documentElement.dataset.bsTheme = mode.matches ? 'dark' : 'light'; }
+    theme(); mode.addEventListener('change', theme);
+  </script>
 </head>
-<body><main>
-<header class="d-flex justify-content-between align-items-center pb-3 mb-4">
-<strong>ToxTempAssistant</strong><span id="label">Local review</span></header>
-<p id="message" role="status">Opening your draft…</p>
-<section id="review" hidden>
-<p id="parents" class="text-secondary mb-1"></p><h1 id="title"></h1>
-<div id="position" class="mt-4 small" aria-live="polite"></div>
-<progress id="progress" aria-label="Review position"></progress>
-<article class="bg-white border rounded p-4 mt-3 mb-3">
-<h2 class="fs-4 mb-4" id="question" tabindex="-1"></h2>
-<div id="comparison"></div>
-<div class="row g-4">
-<section class="col-md-6"><h3 class="fs-6" id="status"></h3><p id="answer"></p></section>
-<section class="col-md-6"><h3 class="fs-6">Supporting evidence</h3><blockquote id="quote"></blockquote><p id="source" class="small text-secondary"></p></section>
-</div></article>
-<div class="d-flex gap-2 flex-wrap">
-<button class="btn" id="accept">Accept locally</button><button class="btn btn-outline-danger" id="reject">Reject proposal</button>
-<button class="btn btn-outline-secondary" id="skip">Skip</button><button class="btn btn-link ms-auto" id="close">End review</button>
-</div>
-<p id="notice" class="small text-secondary mt-4">Decisions are saved immediately on this computer. Rejecting removes the local answer. Skipping leaves it unchanged.</p>
-</section></main>
-<script nonce="{{nonce}}">
-const key=location.hash.slice(1), el=id=>document.getElementById(id);
-history.replaceState(null,'','/');
-let index=-1;
-async function send(action) {
-  const buttons=document.querySelectorAll('button');
-  buttons.forEach(b=>b.disabled=true);
-  try {
-    const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Review':key},body:JSON.stringify({action,index})});
-    if (!response.ok) throw new Error();
-    const item=await response.json();
-    if (item.done) {
-      el('review').hidden=true;
-      el('message').textContent=item.online ? (item.approved ? 'Approved. Return to chat to check the submission result.' : 'Cancelled. Nothing was sent.') : 'Review ended. You can close this tab and return to your assistant.';
-      return;
-    }
-    index=item.index;
-    el('message').textContent='';
-    el('parents').textContent=item.parents.join(' / ');
-    el('title').textContent=item.title;
-    el('position').textContent=`Answer ${index+1} of ${item.total}`;
-    el('progress').max=item.total; el('progress').value=index+1;
-    el('question').textContent=`${item.id} · ${item.question}`;
-    el('status').textContent=item.reviewed?'Accepted locally':'Proposed answer';
-    el('answer').textContent=item.text || 'Not in sources';
-    el('quote').textContent=item.quote || 'No quotation provided.';
-    el('source').textContent=item.source || '';
-    if (item.online) {
-      el('label').textContent='Online confirmation';
-      el('question').textContent=item.question;
-      el('comparison').replaceChildren();
-      for (const entry of item.comparison || []) {
-        const group = document.createElement('section');
-        group.className = 'mb-4 border-bottom';
-        for (const [tag, text] of [['h3',entry.question],['p','Current: '+(entry.previous || 'Unanswered')],['p','Proposed: '+(entry.proposed || 'Not in sources')],['blockquote',entry.quote],['p',entry.source ? 'Local evidence: '+entry.source : 'No document attached']]) {
-          const node = document.createElement(tag);
-          node.textContent = text;
-          group.append(node);
-        }
-        el('comparison').append(group);
+<body class="bg-2">
+  <main class="mx-auto px-4 py-6 sm:py-8">
+    <header class="d-flex flex-wrap gap-3 align-items-center justify-content-between mb-4">
+      <strong class="fs-xl">ToxTempAssistant</strong>
+      <span id="label" class="badge badge-subtle theme-primary" hidden></span>
+    </header>
+    <article class="card shadow-sm review-card">
+      <div class="card-body p-5 sm:p-7">
+        <p id="message" role="status" tabindex="-1" class="mb-0 fg-secondary">Opening review…</p>
+        <section id="review" hidden>
+          <p id="parents" class="fg-secondary small mb-2" hidden></p>
+          <h1 class="fs-3xl mb-3" id="title"></h1>
+          <div id="tracking" hidden>
+            <div id="position" class="small fg-secondary" aria-live="polite"></div>
+            <progress id="progress" aria-label="Review position"></progress>
+          </div>
+          <h2 class="fs-xl mt-4 mb-3" id="question" tabindex="-1"></h2>
+          <div id="comparison"></div>
+          <details id="payload" class="border rounded-3 p-4 mt-4" hidden>
+            <summary class="fw-semibold">Exact data to send</summary>
+            <pre id="data" class="small font-monospace mt-3 mb-0"></pre>
+          </details>
+          <p id="notice" class="small fg-secondary mt-4 mb-0">Decisions are saved immediately on this computer. Rejecting removes the answer. Skipping leaves it unchanged.</p>
+          <div class="border-top pt-5 mt-5 d-flex flex-wrap gap-3 justify-content-end">
+            <button type="button" class="btn-outline theme-secondary btn-lg" id="close">End review</button>
+            <button type="button" class="btn-outline theme-secondary btn-lg" id="skip">Skip</button>
+            <button type="button" class="btn-outline theme-danger btn-lg" id="reject">Reject proposal</button>
+            <button type="button" class="btn-solid theme-primary btn-lg" id="accept">Accept locally</button>
+          </div>
+        </section>
+      </div>
+    </article>
+  </main>
+  <template id="answerRow">
+    <section class="border-top pt-5 mt-5">
+      <h3 class="fs-xl mb-4" hidden></h3>
+      <div class="row g-4">
+        <div class="col-12 md:col-6" hidden>
+          <strong class="fg-secondary">Current answer</strong>
+          <p class="passage mb-0 mt-2" data-current></p>
+        </div>
+        <div class="col-12 md:col-6">
+          <strong class="fg-primary" data-status></strong>
+          <p class="passage mb-0 mt-2" data-proposed></p>
+        </div>
+        <div class="col-12 md:col-6" data-evidence>
+          <div class="bg-2 rounded-3 p-4">
+            <strong>Supporting evidence</strong>
+            <blockquote class="passage mt-2 mb-0"></blockquote>
+            <p class="small fg-secondary mt-2 mb-0" data-source></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </template>
+  <script nonce="{{nonce}}">
+    const key = location.hash.slice(1), el = id => document.getElementById(id);
+    history.replaceState(null, '', '/');
+    let index = -1;
+
+    function showAnswer(entry, online) {
+      const row = el('answerRow').content.cloneNode(true);
+      const field = selector => row.querySelector(selector);
+      if (online) {
+        field('h3').hidden = false;
+        field('h3').textContent = entry.question;
+        field('[data-current]').parentElement.hidden = false;
+        field('[data-current]').textContent = entry.previous || 'Unanswered';
+        field('[data-evidence]').classList.remove('md:col-6');
       }
-      el('status').textContent='Exact data to send';
-      el('answer').parentElement.className='col-12';
-      el('answer').className='font-monospace';
-      el('quote').parentElement.hidden=true;
-      for (const id of ['skip','reject','progress','position']) el(id).hidden=true;
-      el('accept').textContent='Approve online submission';
-      el('close').textContent='Cancel';
-      el('notice').textContent='Check the account, destination and all text. Submitted content may be visible to collaborators. Original documents are not attached.';
+      field('[data-status]').textContent = entry.reviewed ? 'Accepted locally' : 'Proposed answer';
+      field('[data-proposed]').textContent = entry.proposed || 'Not in sources';
+      field('blockquote').textContent = entry.quote || 'No quotation provided.';
+      field('[data-source]').textContent = entry.source || '';
+      el('comparison').append(row);
     }
-    el('review').hidden=false;
-    el('question').focus({preventScroll:true});
-    buttons.forEach(b=>b.disabled=false);
-  } catch {
-    el('review').hidden=true;
-    el('message').textContent='Could not verify the review session or save this decision. Check the draft and original sources, then reopen review from your assistant.';
-  }
-}
-for (const button of document.querySelectorAll('button')) button.onclick=()=>send(button.id);
-send('show');
-</script></body></html>
+
+    function showSubmission(item) {
+      el('question').textContent = item.question;
+      el('question').className = 'fs-lg fg-secondary mb-4';
+      if (item.comparison) {
+        for (const entry of item.comparison) showAnswer(entry, true);
+      } else {
+        const record = JSON.parse(item.text);
+        const fields = document.createElement('dl');
+        fields.className = 'border-top pt-4 mt-4 mb-0';
+        for (const [name, value] of [['Title', record.title], ['Description', record.description]]) {
+          const label = document.createElement('dt'), content = document.createElement('dd');
+          label.textContent = name;
+          content.className = 'passage mb-3';
+          content.textContent = value || 'Not provided';
+          fields.append(label, content);
+        }
+        el('comparison').append(fields);
+      }
+      el('payload').hidden = false;
+      el('data').textContent = item.text;
+      el('skip').hidden = el('reject').hidden = true;
+      el('accept').textContent = item.comparison ? 'Approve draft submission' : item.title;
+      el('close').textContent = 'Cancel';
+      el('notice').className = 'alert theme-info mt-4 mb-0';
+      el('notice').textContent = 'Check the destination and text before approving. Collaborators may see the submitted content. Original documents are not attached.';
+    }
+
+    function finish(message, color) {
+      el('review').hidden = true;
+      el('message').className = `alert theme-${color} mb-0`;
+      el('message').textContent = message;
+      el('message').hidden = false;
+      el('message').focus();
+    }
+
+    async function send(action) {
+      const buttons = document.querySelectorAll('button');
+      buttons.forEach(button => button.disabled = true);
+      try {
+        const response = await fetch('/review', {
+          method: 'POST', headers: {'Content-Type':'application/json', 'X-Review':key},
+          body: JSON.stringify({action, index})
+        });
+        if (!response.ok) throw new Error();
+        const item = await response.json();
+        if (item.done) {
+          if (!item.online) return finish('Review ended. You can close this tab and return to your assistant.', 'success');
+          if (!item.approved) return finish('Cancelled. Nothing was sent.', 'secondary');
+          return finish('Approved. Return to chat to check the submission result.', 'success');
+        }
+        index = item.index;
+        el('message').hidden = true;
+        el('label').hidden = false;
+        el('label').textContent = item.online ? 'Online confirmation' : 'Local review';
+        document.title = `${el('label').textContent} · ToxTempAssistant`;
+        el('title').textContent = item.title;
+        el('comparison').replaceChildren();
+        if (item.online) {
+          showSubmission(item);
+        } else {
+          el('parents').hidden = !item.parents.length;
+          el('parents').textContent = item.parents.join(' / ');
+          el('tracking').hidden = false;
+          el('position').textContent = `Answer ${index + 1} of ${item.total}`;
+          el('progress').max = item.total;
+          el('progress').value = index + 1;
+          el('question').textContent = `${item.id} · ${item.question}`;
+          showAnswer({...item, proposed:item.text}, false);
+        }
+        el('review').hidden = false;
+        if (index > 0) el('question').focus({preventScroll:true});
+        window.scrollTo(0, 0);
+        buttons.forEach(button => button.disabled = false);
+      } catch {
+        finish('Could not verify this session or save the decision. Check the record and reopen review from your assistant.', 'danger');
+      }
+    }
+    for (const button of document.querySelectorAll('button')) button.onclick = () => send(button.id);
+    send('show');
+  </script>
+</body>
+</html>

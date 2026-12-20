@@ -50,7 +50,13 @@ def test_browser_review(tmp_path, monkeypatch):
     def launch(url):
         base, key = url.split("/#")
         with httpx.Client(base_url=base, trust_env=False) as client:
-            assert "Accept locally" in client.get("/").text
+            page = client.get("/").text
+            assert "Accept locally" in page
+            assert "Bootstrap  v6" in page
+            assert (
+                "btn-solid theme-primary" in page and "btn-outline theme-danger" in page
+            )
+            assert "prefers-color-scheme: dark" in page and "md:col-6" in page
             assert client.post("/review", json={"action": "accept"}).status_code == 403
             client.headers.update({"Origin": base, "X-Review": key})
             item = client.post("/review", json={"action": "show"}).json()
