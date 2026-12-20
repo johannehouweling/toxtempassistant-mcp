@@ -2,6 +2,36 @@
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-20)
+
+### Bug Fixes
+
+- **import**: Treat explicit file selection as consent and retain folder review
+  ([`9161ad1`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/9161ad1b55b2942c3d514ad2df98ecbe29f350ca))
+
+- **scope**: Label the online destination with the configured site in parentheses
+  ([`5ae4a8a`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/5ae4a8acdcdec7b281d09006106e63edc8223b5d))
+
+- **ui**: Align browser approvals and evidence review with Bootstrap 6
+  ([`a8a37ac`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/a8a37acc2c98bba138ae90e9efd395db23ccd3e0))
+
+### Documentation
+
+- Make MCP setup and compatibility guidance host-neutral
+  ([`67eeab5`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/67eeab5f8be384208392db8139d66e18f8a73cfc))
+
+### Features
+
+- **approval**: Show the verified submitting email before online writes
+  ([`5186840`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/51868404b68b135fc8898c8755a62e8ef144bc0b))
+
+- **online**: Create ISA paths in one request with optional staging and quota guidance
+  ([`8923bb7`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/8923bb7c9dbf1f04f21a8b19e8d158c4a3ec55db))
+
+- **ui**: Distinguish MCP browser tabs with a violet envelope-heart favicon
+  ([`4486f3f`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/4486f3fdb896600b3ca29b0c5fc6202a9ff18baf))
+
+
 ## v1.0.2 (2026-12-20)
 
 ### Bug Fixes
