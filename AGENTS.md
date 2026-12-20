@@ -2,6 +2,12 @@
 
 Keep the README for researchers. Keep the one-time setup and first example directly in the README, troubleshooting and account instructions in the user guides, release operations in MAINTAINING.md and engineering context here. MCP_PLAN.md is a historical proposal, not a description of shipped functionality. Check code, upstream main and merged PRs before assuming a planned feature exists.
 
+## Pre-release compatibility
+
+Develop the personal MCP API and desktop in lockstep until stable public release. Prefer explicit contract errors over adapters, read-only degradation or migration utilities for experimental desktop drafts. Preserve historical scientific records, questionnaire versions, website functionality, database integrity and Django/Guardian permissions. Keep MCP host compatibility independent of API compatibility.
+
+`contract.py` defines the personal API version and `X-TTA-MCP-Version` header. Bump only for incompatible wire changes, together with Django `MCP_API_VERSION`, OpenAPI and contract tests. Do not compare desktop, website or questionnaire release numbers. Advise researchers to update and restart, never silently install code.
+
 ## Repository boundaries
 
 - This independent uv workspace ships `toxtempassistant-core` and `toxtempassistant-mcp` at the same version. Never import Django or depend on a sibling checkout. Core owns offline validation, exports and file-backed drafts. The desktop package owns stdio, CLI and HTTP. The host model writes the answers; neither package should invoke an LLM.

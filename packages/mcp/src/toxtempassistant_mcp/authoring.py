@@ -85,11 +85,17 @@ class Authoring:
         data = self.fetch("isa/")
         result: dict = {}
         for field in ("investigations", "studies", "assays", "questionnaires"):
-            rows = data.get(field, [] if field == "assays" else None)
+            rows = data.get(field)
             if not isinstance(rows, list) or any(
                 not isinstance(r, dict)
                 or type(r.get("id")) is not int
                 or not isinstance(r.get("title"), str)
+                or (
+                    field in ("studies", "investigations")
+                    and type(r.get("can_create")) is not bool
+                )
+                or (field == "studies" and type(r.get("investigation_id")) is not int)
+                or (field == "assays" and type(r.get("study_id")) is not int)
                 for r in rows
             ):
                 raise Problem(

@@ -8,6 +8,15 @@ from pathlib import Path
 import httpx
 from toxtempassistant_core import initialize, load, report, write
 
+from .contract import API_VERSION, VERSION_HEADER, check_response, validate_account
+
+
+def read(api: httpx.Client, path: str) -> dict:
+    response = api.get(path)
+    check_response(response)
+    data = response.raise_for_status().json()
+    return validate_account(data) if path == "me/" else data
+
 
 def validate_origin(origin: str) -> httpx.URL:
     url = httpx.URL(origin)
@@ -37,7 +46,7 @@ def api_client(origin: str, grant: str) -> httpx.Client:
     return httpx.Client(
         base_url=url.join("/api/preview/mcp/"),
         timeout=30,
-        headers={"Authorization": f"Bearer {grant}"},
+        headers={"Authorization": f"Bearer {grant}", VERSION_HEADER: str(API_VERSION)},
     )
 
 
@@ -46,15 +55,19 @@ def listing(origin: str) -> None:
     with client(origin) as api:
         for path in ("me/", "assays/"):
             sys.stdout.write(
-                json.dumps(api.get(path).raise_for_status().json(), indent=2) + "\n"
+                json.dumps(
+                    read(api, path),
+                    indent=2,
+                )
+                + "\n"
             )
 
 
 def checkout(root: Path, origin: str, assay: int, sources: list[str]) -> None:
     """Initialize a connected folder, retaining no credential."""
     with client(origin) as api:
-        user = api.get("me/").raise_for_status().json()
-        data = api.get(f"assays/{assay}/").raise_for_status().json()
+        user = read(api, "me/")
+        data = read(api, f"assays/{assay}/")
     data.update(origin=origin.rstrip("/"), user=user["id"])
     initialize(root, data["title"], sources, data)
     sys.stdout.write("Web review: " + data["origin"] + data["review"] + "\n")
@@ -92,8 +105,8 @@ def sync(root: Path, origin: str) -> None:
     if report(root, state)["invalid"]:
         raise ValueError("Resolve invalid evidence before syncing")
     with client(origin) as api:
-        me = api.get("me/").raise_for_status().json()
-        if me["id"] != remote["user"] or not me["drafts"]:
+        me = read(api, "me/")
+        if me["id"] != remote["user"] or not me["permissions"]["drafts"]:
             raise ValueError("Use the original account with draft permission")
         sys.stdout.write(f"Send to {origin} assay {remote['id']} as user {me['id']}:\n")
         sys.stdout.write(json.dumps(body, indent=2) + "\n")
@@ -103,6 +116,7 @@ def sync(root: Path, origin: str) -> None:
         ):
             return
         response = api.post(f"assays/{remote['id']}/sync/", json=body)
+        check_response(response)
         if response.status_code == 409:
             sys.stderr.write(json.dumps(response.json()) + "\nNo changes applied.\n")
             raise SystemExit(1)

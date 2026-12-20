@@ -58,12 +58,11 @@ class WorkingContext:
                     "discard_online_work",
                 }
             tools |= BROWSE
-            if self.account.get("isa"):
-                tools |= {"list_online_isa", "change_online_access"}
-                if self.account.get("create"):
-                    tools.add("create_online_record")
-                if self.account.get("drafts") and self.editable:
-                    tools.add("prepare_online_assay")
+            tools |= {"list_online_isa", "change_online_access"}
+            if self.account.get("create"):
+                tools.add("create_online_record")
+            if self.account.get("drafts") and self.editable:
+                tools.add("prepare_online_assay")
             return tools
         return CONTROLS.copy()
 
@@ -105,8 +104,6 @@ class WorkingContext:
                 else "Use the online draft_id for sources and proposals. Submit with submit_online_answers."
                 if self.checkout
                 else "Use list_online_isa for creation or open_assay for drafting. If grant rights are missing, offer change_online_access with consent. Website permissions still apply."
-                if self.account.get("isa")
-                else "This website supports browsing only through MCP. Use creation_url or review_url if permitted."
                 if self.account
                 else "Stay online. Call get_connection_status before asking to connect. Never request credentials or suggest switching scopes."
             )

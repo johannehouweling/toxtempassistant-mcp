@@ -22,6 +22,8 @@ You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and 
 
 For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macOS use system dialogs. Keep the extracted software in place. You can close the terminal now.
 
+[When to update the desktop MCP](docs/connected.md#when-an-update-is-required) · Compatible website updates do not require a reinstall.
+
 ## Choose where to work
 
 Say **“Work online”** or **“Work on my local drafts.”** If you already specified where to work, you need not say it again. The choice lasts until you explicitly switch or restart the MCP connection. Signing out does not switch you to local drafts. Switching to local does not sign you out or copy records.

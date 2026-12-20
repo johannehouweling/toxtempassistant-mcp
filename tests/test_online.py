@@ -12,6 +12,16 @@ from mcp.server.fastmcp.exceptions import ToolError
 from toxtempassistant_mcp.server import create_server
 
 
+def account_response(*, drafts=False, create=False):
+    return {
+        "api_version": 1,
+        "id": 4,
+        "permissions": {"read": True, "drafts": drafts, "create": create},
+        "workspaces": [],
+        "expires_at": "2038-01-01T00:00:00+00:00",
+    }
+
+
 def call(app, tool, **kwargs):
     result = asyncio.run(app.call_tool(tool, kwargs))
     return json.loads(result[0].text)
@@ -41,7 +51,7 @@ def test_slow_signin_and_two_network_retries(monkeypatch):
         side_effect=[
             httpx.ReadTimeout("slow"),
             httpx.Response(503),
-            httpx.Response(200, json={"id": 4}),
+            httpx.Response(200, json=account_response(drafts=False, create=False)),
         ]
     )
     monkeypatch.setattr(httpx.Client, "send", send)
@@ -59,7 +69,11 @@ def test_long_signin_continues_without_chat_confirmation(monkeypatch):
     window = Mock(result=Mock(return_value=None))
     launch = Mock(return_value=window)
     monkeypatch.setattr(online, "request_grant", launch)
-    send = Mock(return_value=httpx.Response(200, json={"id": 4}))
+    send = Mock(
+        return_value=httpx.Response(
+            200, json=account_response(drafts=False, create=False)
+        )
+    )
     monkeypatch.setattr(httpx.Client, "send", send)
     app = online_server()
     waiting = call(app, "connect_account")
@@ -134,7 +148,7 @@ def test_remember_verified_grant_until_disconnect_or_revocation(monkeypatch):
     monkeypatch.setattr(online, "request_grant", launch)
     send = Mock(
         return_value=httpx.Response(
-            200, json={"id": 4, "expires_at": "2038-01-01T00:00:00+00:00"}
+            200, json=account_response(drafts=False, create=False)
         )
     )
     monkeypatch.setattr(httpx.Client, "send", send)
@@ -199,7 +213,7 @@ def test_browse_then_disconnect(tmp_path, monkeypatch):
         assert request.method == "GET"
         assert request.headers["Authorization"] == "Bearer tta_mcp_example"
         if request.url.path.endswith("/me/"):
-            return httpx.Response(200, json={"id": 4, "workspaces": [], "drafts": True})
+            return httpx.Response(200, json=account_response(drafts=True, create=False))
         if request.url.path.endswith("/assays/"):
             return httpx.Response(200, json={"assays": [{"id": 7, "title": "Example"}]})
         assert request.url.path == "/api/preview/mcp/assays/7/"
@@ -209,6 +223,8 @@ def test_browse_then_disconnect(tmp_path, monkeypatch):
                 "id": 7,
                 "title": "Example",
                 "review": "/assay/7/",
+                "can_draft": True,
+                "template": "test",
                 "questions": [
                     {"section": "9", "heading": "Overview", "id": "11", "text": "Title?"},
                     {"section": "10", "heading": "Other", "id": "12", "text": "More?"},
@@ -265,7 +281,7 @@ def test_cancel_expiry_and_service_failure(monkeypatch):
     )
     responses = iter(
         [
-            httpx.Response(200, json={"id": 4}),
+            httpx.Response(200, json=account_response(drafts=False, create=False)),
             httpx.Response(500, text="PRIVATE_ERROR"),
             httpx.Response(401, text="PRIVATE_ERROR"),
         ]
@@ -299,7 +315,7 @@ def test_unsupported_keyring_is_never_used(monkeypatch):
         "send",
         Mock(
             return_value=httpx.Response(
-                200, json={"id": 4, "expires_at": "2038-01-01T00:00:00+00:00"}
+                200, json=account_response(drafts=False, create=False)
             )
         ),
     )
@@ -319,10 +335,10 @@ def test_permissions_and_scope_transitions(monkeypatch):
     )
     send = Mock(
         side_effect=[
-            httpx.Response(200, json={"id": 4}),
+            httpx.Response(200, json=account_response(drafts=False, create=False)),
             httpx.Response(403),
             httpx.Response(404),
-            httpx.Response(200, json={"id": 4}),
+            httpx.Response(200, json=account_response(drafts=False, create=False)),
             httpx.Response(401),
         ]
     )
@@ -361,3 +377,67 @@ def test_pending_signin_is_closed_on_switch(monkeypatch):
     assert call(app, "get_working_context")["connection"]["pending"]
     call(app, "set_working_scope", scope="local", explicit_switch=True)
     window.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "version,code",
+    [
+        (2, "incompatible_api_version"),
+        (None, "incompatible_api_version"),
+        (True, "incompatible_api_version"),
+        (1, "invalid_online_response"),
+    ],
+)
+def test_contract_mismatch_does_not_enable_browsing(monkeypatch, version, code):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    data = {"id": 4, "drafts": True}
+    if version is not None:
+        data["api_version"] = version
+    send = Mock(return_value=httpx.Response(200, json=data))
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = online_server()
+    with pytest.raises(ToolError, match=code):
+        call(app, "connect_account")
+    assert "list_assays" not in call(app, "get_working_context")["available_actions"]
+    assert send.call_args.args[0].headers["X-TTA-MCP-Version"] == "1"
+
+
+@pytest.mark.parametrize(
+    "version,hint", [(2, "update ToxTempAssistant MCP"), (0, "administrator")]
+)
+def test_contract_change_withdraws_tools_and_explains_which_side_to_update(
+    monkeypatch, version, hint
+):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    send = Mock(
+        side_effect=[
+            httpx.Response(200, json=account_response(create=True)),
+            httpx.Response(
+                412, json={"api_version": version, "error": "incompatible_api_version"}
+            ),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = online_server()
+    call(app, "connect_account")
+    with pytest.raises(ToolError, match=hint):
+        call(app, "list_assays")
+    context = call(app, "get_working_context")
+    assert (
+        context["scope"] == "online"
+        and "create_online_record" not in context["available_actions"]
+        and not context["connection"]["verified"]
+    )
+    assert send.call_count == 2

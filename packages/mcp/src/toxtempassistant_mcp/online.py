@@ -11,6 +11,7 @@ from toxtempassistant_core.problems import Problem
 
 from .authoring import Authoring
 from .connected import api_client, validate_origin
+from .contract import check_response, validate_account
 from .recovery import DesktopServer
 from .signin import SignIn, request_grant
 from .vault import Vault
@@ -119,6 +120,11 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
                 "Stop automatic retries. Ask the researcher to check the network before trying again. Do not report an empty account.",
                 user=True,
             ) from exc
+        if response.status_code == 412:
+            author.reset()
+            server.working.account.clear()
+            server.working.selection.clear()
+            check_response(response)
         if body is not None and response.status_code in (400, 409):
             raise Problem(
                 "write_conflict",
@@ -180,10 +186,6 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
             result = None
         if not isinstance(result, dict):
             raise bad_response()
-        if path == "me/" and type(result.get("id")) is int and not vault.remembered:
-            expiry = result.get("expires_at")
-            if isinstance(expiry, str):
-                vault.save(grant, expiry)
         return result
 
     def bad_response() -> Problem:
@@ -222,21 +224,25 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
                 "storage": vault.storage,
                 "next": CONNECT,
             }
-        me = fetch("me/")
-        if type(me.get("id")) is not int:
-            raise bad_response()
-        if (
-            server.working.account.get("account_id") != me["id"]
-            or (server.working.account.get("drafts") and me.get("drafts") is not True)
-            or (server.working.account.get("create") and me.get("create") is not True)
-            or (server.working.account.get("isa") and me.get("isa") is not True)
+        try:
+            me = validate_account(fetch("me/"))
+        except Problem as error:
+            if error.code in ("incompatible_api_version", "invalid_online_response"):
+                author.reset()
+                server.working.account.clear()
+                server.working.selection.clear()
+            raise
+        rights = me["permissions"]
+        if not vault.remembered:
+            vault.save(grant, me["expires_at"])
+        if server.working.account.get("account_id") != me["id"] or any(
+            server.working.account.get(k) and not rights[k] for k in ("create", "drafts")
         ):
             author.reset()
             server.working.selection.clear()
         server.working.account = {
-            "create": me.get("create") is True and me.get("isa") is True,
-            "drafts": me.get("drafts") is True and me.get("isa") is True,
-            "isa": me.get("isa") is True,
+            "create": rights["create"],
+            "drafts": rights["drafts"],
             "account_id": me["id"],
             "remembered": vault.remembered,
             "expires_at": me.get("expires_at"),
@@ -354,7 +360,9 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
         answers = data.get("answers")
         review = data.get("review")
         if (
-            data.get("id") != assay_id
+            type(data.get("can_draft")) is not bool
+            or not isinstance(data.get("template"), str)
+            or data.get("id") != assay_id
             or not isinstance(data.get("title"), str)
             or not isinstance(review, str)
             or not review.startswith("/")

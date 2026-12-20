@@ -2,13 +2,17 @@
 
 Use this route for an existing assay, including one shared with you. If you only want to try the software, use the [practice example](../README.md#try-your-first-draft) instead.
 
+## When an update is required
+
+The desktop and website check their online API contract, not their software release numbers. Routine website updates do not require reinstalling the desktop. If the website requires a newer desktop, finish any work you can, stop the MCP connection, [install the current preview in a new folder](../README.md#install-once), replace the MCP settings entry and restart the connection. Your managed drafts are stored separately. If the website is older or does not report a contract version, contact the site administrator. Changing permissions or signing in repeatedly will not fix a version mismatch.
+
 ## Online scope
 
 Choosing online does not inspect your local drafts. If access expires, reconnect in the same scope. To change scope, say “Switch to local drafts.” Returning online checks access again. Use **Disconnect** to forget saved access; switching scope alone does not revoke it.
 
 ## Author online
 
-1. Ask to work online. Enable **creating investigations, studies and assays** and/or **saving draft answers** only if needed. If already connected, ask to change online access. This disconnects the desktop first. Replacing a grant invalidates it on other clients. Older websites support browsing only.
+1. Ask to work online. Enable **creating investigations, studies and assays** and/or **saving draft answers** only if needed. If already connected, ask to change online access. This disconnects the desktop first. Replacing a grant invalidates it on other clients.
 2. Ask to see available investigations, studies and questionnaires. Choose a parent or request a new one. For a new assay provide a title, description, study and questionnaire. Review each new record in the browser and approve or cancel. You cannot create under a parent you cannot edit. Protected demos are not authoring targets.
 3. Open an editable assay and ask to prepare answers. Select supporting files, then ask for proposed answers with exact quotations. The assistant uses a temporary workspace on this computer, not the local draft library. Keep the session open: switching scope, disconnecting, losing access or restarting discards temporary work. Ask to discard online work to leave the workspace without changing the website.
 4. Ask to submit the proposals. Compare the current and proposed answers against the quotations and inspect the exact outgoing data. Only changed answer text, abstentions and concurrency identifiers are sent. The AI app may still see document text. Browser approval is not acceptance of answers. Return to chat to check the result; if the chat pauses, ask to check the pending online write. Close with **Cancel** rather than just closing the tab.

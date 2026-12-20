@@ -12,6 +12,13 @@ from toxtempassistant_core.problems import Problem
 
 
 def main() -> None:
+    try:
+        run()
+    except Problem as problem:
+        raise SystemExit(f"{problem.message} {problem.next_step}") from None
+
+
+def run() -> None:
     """Serve the library by default, or run a researcher-controlled command."""
     parser = argparse.ArgumentParser()
     parser.add_argument(

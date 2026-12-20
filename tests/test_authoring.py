@@ -8,6 +8,16 @@ from mcp.server.fastmcp.exceptions import ToolError
 from toxtempassistant_mcp import online, reviewer, server
 
 
+def account_response(*, drafts=False, create=False):
+    return {
+        "api_version": 1,
+        "id": 1,
+        "permissions": {"read": True, "drafts": drafts, "create": create},
+        "workspaces": [],
+        "expires_at": "2038-01-01T00:00:00+00:00",
+    }
+
+
 def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
     monkeypatch.setattr(
@@ -45,14 +55,13 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
                 201, json={"id": 7, "title": "Example", "level": "assay"}
             )
         if request.url.path.endswith("me/"):
-            return httpx.Response(
-                200, json={"id": 1, "drafts": True, "isa": True, "create": True}
-            )
+            return httpx.Response(200, json=account_response(drafts=True, create=True))
         if request.url.path.endswith("isa/"):
             return httpx.Response(
                 200,
                 json={
                     "investigations": [],
+                    "assays": [],
                     "studies": [
                         {
                             "id": 2,
@@ -156,9 +165,15 @@ def test_confirmed_write_never_retried(monkeypatch, response, code):
     monkeypatch.setattr(reviewer, "confirm_write", lambda *_: decision)
     send = Mock(
         side_effect=[
-            httpx.Response(200, json={"id": 1, "isa": True, "create": True}),
+            httpx.Response(200, json=account_response(drafts=False, create=True)),
             httpx.Response(
-                200, json={"investigations": [], "studies": [], "questionnaires": []}
+                200,
+                json={
+                    "investigations": [],
+                    "assays": [],
+                    "studies": [],
+                    "questionnaires": [],
+                },
             ),
             httpx.Response(response),
         ]
@@ -187,7 +202,7 @@ def test_read_only_cannot_create_or_stage(monkeypatch):
     )
     send = Mock(
         return_value=httpx.Response(
-            200, json={"id": 1, "isa": True, "create": False, "drafts": False}
+            200, json=account_response(drafts=False, create=False)
         )
     )
     monkeypatch.setattr(httpx.Client, "send", send)

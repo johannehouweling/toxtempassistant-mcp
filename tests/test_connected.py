@@ -8,6 +8,16 @@ from toxtempassistant_mcp import connected
 from toxtempassistant_mcp.server import create_server
 
 
+def account_response(*, drafts=False, create=False):
+    return {
+        "api_version": 1,
+        "id": 42,
+        "permissions": {"read": True, "drafts": drafts, "create": create},
+        "workspaces": [],
+        "expires_at": "2038-01-01T00:00:00+00:00",
+    }
+
+
 def test_checkout_cancel_then_confirm(tmp_path, monkeypatch):
     origin = "https://testserver"
     sent = []
@@ -16,7 +26,7 @@ def test_checkout_cancel_then_confirm(tmp_path, monkeypatch):
         match request.method, request.url.path:
             case "GET", "/api/preview/mcp/me/":
                 return httpx.Response(
-                    200, json={"id": 42, "drafts": True, "workspaces": []}
+                    200, json=account_response(drafts=True, create=False)
                 )
             case "GET", "/api/preview/mcp/assays/9/":
                 return httpx.Response(
@@ -26,6 +36,7 @@ def test_checkout_cancel_then_confirm(tmp_path, monkeypatch):
                         "title": "Example",
                         "template": "abc",
                         "review": "/review/9/",
+                        "can_draft": True,
                         "questions": [
                             {
                                 "id": "5",
