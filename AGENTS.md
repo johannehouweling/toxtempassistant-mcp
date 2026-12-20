@@ -1,6 +1,6 @@
 # Working on ToxTempAssistant MCP
 
-Keep the README for researchers. Put setup steps in the user guides, release operations in MAINTAINING.md and engineering context here. MCP_PLAN.md is a historical proposal, not a description of shipped functionality. Check code, upstream main and merged PRs before assuming a planned feature exists.
+Keep the README for researchers. Keep the one-time setup and first example directly in the README, troubleshooting and account instructions in the user guides, release operations in MAINTAINING.md and engineering context here. MCP_PLAN.md is a historical proposal, not a description of shipped functionality. Check code, upstream main and merged PRs before assuming a planned feature exists.
 
 ## Repository boundaries
 

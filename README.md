@@ -1,28 +1,42 @@
 # ToxTempAssistant MCP
 
-Use your own AI assistant to draft a ToxTemp, a structured description of a test method. The assistant reads the documents you choose and suggests answers. You can check the supporting quotes and decide what to keep.
+Use your own AI assistant to draft a ToxTemp, a structured description of a test method. Choose documents where they already are, check the quotes behind each answer and decide what to keep.
 
-**Try it without an account.** Start with a fictional note, not a confidential document. Your first goal is to answer just one question and open the result on your computer.
+**Install once, then work in chat.** No account or project folder is needed for local drafts. Prefer not to install anything? [Use the web app](https://toxtempassistant.vhp4safety.nl/) instead of your desktop model.
 
-## Choose how to work
+## Install once
 
-| I want to… | Where to start |
-| --- | --- |
-| Try an example or work with my own files | [Set up the desktop preview](docs/getting-started.md) |
-| Continue an assay I already have online | [Connect my account](docs/connected.md) |
-| Use ToxTempAssistant without installing anything | [Open the web app](https://toxtempassistant.vhp4safety.nl/) |
+You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a trusted AI app that supports local MCP tools, such as [LM Studio](https://lmstudio.ai/docs/app/mcp). Choose a model that can use tools.
 
-The desktop preview needs an AI app that can run local tools using MCP (Model Context Protocol). The setup guide uses LM Studio as an example. You’ll need to copy a few commands into a terminal once to set it up. The web app is a separate service and does not use your desktop model.
+1. [Download the ZIP](https://github.com/johannehouweling/toxtempassistant-mcp/archive/refs/heads/main.zip) and extract it somewhere permanent. Open the extracted folder containing `pyproject.toml`.
+2. Open a terminal in that folder. On **Windows**, right-click inside the folder and choose **Open in Terminal**. On **macOS or Linux**, open Terminal, type `cd ` with a space, drag the folder into the window and press Enter.
+3. Paste this command and press Enter. It installs the preview and prints your settings.
 
-## What can I ask?
+   ```sh
+   uv run --locked --all-packages --no-dev --python 3.14 --managed-python toxtempassistant-mcp config
+   ```
 
-After [one-time setup](docs/getting-started.md), keep your files where they are. Try this in chat:
+4. Copy the settings from the first `{` to the last `}` into your AI app’s **MCP settings**, not the chat. In [LM Studio’s MCP editor](https://lmstudio.ai/docs/app/mcp), if you already have other servers, add only the `toxtempassistant` entry inside `mcpServers`. Save and enable the connection.
 
-> Start a local draft called Practice and let me select my example note. Answer only question 1.1 of the ToxTemp. Save the title with an exact quote from the note, check the draft, and ask where to export it. Leave the other questions unanswered.
+Keep the extracted software in place. You can close the terminal now. Already have an assay online? [Connect your account](docs/connected.md).
 
-Open **`toxtemp.md`** in the new export folder with a text editor. Look for **Example record for review** under question 1.1, followed by the quote from `notes.txt`. The other questions should still say *Unanswered*. That’s expected.
+## Try your first draft
 
-A matching quote means the words occur in the document. **You still decide whether they support the answer.** [Review your draft](docs/getting-started.md#review-your-draft) before sharing it.
+Save a plain text file named `notes.txt` anywhere on your computer with this one line:
+
+> The internal title is Example record for review.
+
+Then ask your AI assistant:
+
+> Start a local ToxTemp called Practice. Let me choose my note. Answer only question 1.1 with an exact quote from the note, then open the review window.
+
+Select `notes.txt` and confirm. In the review window, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. Close the window, then ask:
+
+> Export Practice and let me choose where to save it.
+
+Open `toxtemp.md` in the new `ToxTemp-…` folder. Only question 1.1 should have an answer. Next time, just say **“Show my drafts and reopen Practice.”**
+
+For your own draft, choose a PDF with selectable text, a Word document (`.docx`), plain text or Markdown. You can select more documents from other folders without changing your settings.
 
 ## Where do my documents go?
 
@@ -31,4 +45,4 @@ A matching quote means the words occur in the document. **You still decide wheth
 - **Connected draft:** You choose when to send changed answers to the web app. Read them before confirming: an answer can reveal private information even when the original file is not sent.
 - **Exports:** Both exported files include supporting quotes and source names. Check them before sending them to anyone.
 
-[Installation and troubleshooting](docs/getting-started.md) · [Connected assays](docs/connected.md) · [What’s new](CHANGELOG.md) · [License](LICENSE)
+[Working with documents and troubleshooting](docs/getting-started.md) · [Connected assays](docs/connected.md) · [What’s new](CHANGELOG.md) · [License](LICENSE)

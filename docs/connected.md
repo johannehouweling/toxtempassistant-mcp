@@ -1,8 +1,8 @@
 # Continue an assay from the web app
 
-Use this route for an existing assay, including one shared with you. If you only want to try the software, use the [practice example](getting-started.md) instead.
+Use this route for an existing assay, including one shared with you. If you only want to try the software, use the [practice example](../README.md#try-your-first-draft) instead.
 
-1. Complete [installation](getting-started.md#1-install-the-preview). Keep the terminal open in the project folder.
+1. Complete [installation](../README.md#install-once). Run the commands below in the extracted software folder.
 2. Sign in to [ToxTempAssistant](https://toxtempassistant.vhp4safety.nl/) with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access (preview)**.
 3. Issue a personal access grant. Leave draft permission unchecked if you only want to read. The grant lasts one hour. Creating another replaces it.
 
