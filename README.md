@@ -6,7 +6,7 @@ Use your own AI assistant to draft a ToxTemp, a structured description of a test
 
 ## Install once
 
-You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a trusted AI app that supports local MCP tools, such as [LM Studio](https://lmstudio.ai/docs/app/mcp). Choose a model that can use tools.
+You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a trusted AI app that supports local MCP tools. Choose a model that can use tools.
 
 1. [Download the ZIP](https://github.com/johannehouweling/toxtempassistant-mcp/archive/refs/heads/main.zip) and extract it somewhere permanent. Open the extracted folder containing `pyproject.toml`.
 2. Open a terminal in that folder. On **Windows**, right-click inside the folder and choose **Open in Terminal**. On **macOS or Linux**, open Terminal, type `cd ` with a space, drag the folder into the window and press Enter.
@@ -16,9 +16,9 @@ You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and 
    uv run --locked --all-packages --no-dev --python 3.14 --managed-python toxtempassistant-mcp config
    ```
 
-4. Copy the settings from the first `{` to the last `}` into your AI app’s **MCP settings**, not the chat. In [LM Studio’s MCP editor](https://lmstudio.ai/docs/app/mcp), if you already have other servers, add only the `toxtempassistant` entry inside `mcpServers`. Save and enable the connection.
+4. Copy the settings from the first `{` to the last `}` into your AI app’s **MCP settings**, not the chat. If you already have other servers, add only the `toxtempassistant` entry inside `mcpServers`. Save and enable the connection.
 
-**Already using Cline?** In MCP settings, set `"timeout": 300` alongside `command` and `args` in the `toxtempassistant` entry, then restart the connection. New settings include this five-minute limit. If another app rejects `timeout`, omit just that field.
+The example settings include `"timeout": 300` for apps that support a five-minute tool timeout in seconds. If your app uses a different setting or unit, omit that field and follow its documentation.
 
 For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macOS use system dialogs. Keep the extracted software in place. You can close the terminal now.
 
@@ -28,7 +28,7 @@ For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macO
 
 Choose **“On this computer”** or **“Connect to toxtempassistant.vhp4safety.nl”** (or your institution’s site). Choosing Connect checks for saved access and opens sign-in if necessary. If you already specified where to work, you need not say it again. The choice lasts until you explicitly switch or restart the MCP connection. Signing out does not switch you to local drafts. Switching to local does not sign you out or copy records.
 
-The desktop advertises a stable tool list by default so apps such as Cline can keep their startup list. Only operations in your chosen scope and permissions can run. If sign-in pauses, ask your assistant to check the working context. This checks the existing sign-in without opening another window.
+The desktop advertises a stable tool list by default so your AI app can keep its startup list. Only operations in your chosen scope and permissions can run. If sign-in pauses, ask your assistant to check the working context. This checks the existing sign-in without opening another window.
 
 ## See my online ToxTemps
 

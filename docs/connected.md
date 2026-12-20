@@ -28,7 +28,7 @@ Choosing online does not inspect your local drafts. If access expires, reconnect
 
 Ask **“Open the assay called Practice and show me its sections”** or **“Show the answers in the first section and give me the web review link.”** The desktop tool reads the current record without creating a working copy. The AI app sees the titles and sections you request; its chat history may retain them. Use the web link to edit online.
 
-If Cline reports a 60-second timeout, update the software, set `"timeout": 300` inside the `toxtempassistant` entry in Cline’s MCP settings and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures on reads get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
+If a tool times out, check whether your AI app lets you extend its tool timeout to five minutes. Use the units specified by your app and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures on reads get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
 
 ## Stop access
 

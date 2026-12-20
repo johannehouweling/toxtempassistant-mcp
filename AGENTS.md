@@ -8,6 +8,10 @@ Develop the personal MCP API and desktop in lockstep until stable public release
 
 `contract.py` defines the personal API version and `X-TTA-MCP-Version` header. Bump only for incompatible wire changes, together with Django `MCP_API_VERSION`, OpenAPI and contract tests. Do not compare desktop, website or questionnaire release numbers. Advise researchers to update and restart, never silently install code.
 
+## Host independence
+
+Support researchers bringing their own AI assistant. Prefer standard MCP behavior, negotiated capabilities and explicit configuration. Do not branch on client or model names unless a reproducible incompatibility has no host-neutral solution. Document and test any unavoidable exception, including when it can be removed. Keep the default workflow and researcher instructions host-neutral.
+
 ## Repository boundaries
 
 - This independent uv workspace ships `toxtempassistant-core` and `toxtempassistant-mcp` at the same version. Never import Django or depend on a sibling checkout. Core owns offline validation, exports and file-backed drafts. The desktop package owns stdio, CLI and HTTP. The host model writes the answers; neither package should invoke an LLM.
