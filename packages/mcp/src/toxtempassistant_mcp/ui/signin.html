@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect your assistant · ToxTempAssistant</title>
+  <style nonce="{{nonce}}">{{bootstrap}}</style>
+  <style nonce="{{nonce}}">
+    @layer custom {
+      main { max-inline-size: 44rem; }
+      body { font-size: 1.125rem; line-height: 1.55; }
+      #clock { font-variant-numeric: tabular-nums; }
+      .site { overflow-wrap: anywhere; }
+      .steps { border-block-start: .25rem solid var(--bs-primary); }
+      .step { inline-size: 2rem; block-size: 2rem; }
+    }
+  </style>
+  <script nonce="{{nonce}}">
+    const mode = matchMedia('(prefers-color-scheme: dark)');
+    function theme() { document.documentElement.dataset.bsTheme = mode.matches ? 'dark' : 'light'; }
+    theme(); mode.addEventListener('change', theme);
+  </script>
+</head>
+<body class="bg-2">
+  <main class="mx-auto px-4 py-6 sm:py-8">
+    <header class="d-flex flex-wrap gap-3 align-items-center justify-content-between mb-4">
+      <strong class="fs-xl">ToxTempAssistant</strong>
+      <span id="clock" class="fg-secondary" role="timer"></span>
+    </header>
+    <article class="card shadow-sm steps">
+      <div class="card-body p-5 sm:p-7">
+        <h1 class="fs-3xl mb-3" id="heading" tabindex="-1">Connect your AI assistant</h1>
+        <p id="outcome" role="status" hidden></p>
+        <div id="workflow">
+          <p class="fg-secondary">Your assistant can read your online ToxTemps, including shared assays. It can’t change them through this connection.</p>
+          <section class="border-top pt-5 mt-5">
+            <h2 class="fs-xl d-flex gap-3 align-items-center"><span class="step badge-subtle theme-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0">1</span>Copy a personal grant</h2>
+            <p>Sign in on the website. Choose <strong>Create grant</strong> with draft access off, then <strong>Copy</strong>. Return to this tab.</p>
+            <a class="btn-outline theme-primary btn-lg" target="_blank" rel="noopener noreferrer" href="{{origin}}/account/mcp/">Open Local MCP access <span aria-hidden="true">↗</span></a>
+            <div class="small fg-secondary mt-2 site">{{origin}}</div>
+          </section>
+          <section class="border-top pt-5 mt-5">
+            <h2 class="fs-xl d-flex gap-3 align-items-center"><span class="step badge-subtle theme-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0">2</span><label for="grant">Paste your grant here</label></h2>
+            <input id="grant" type="password" class="form-control form-control-lg w-100" autocomplete="off" spellcheck="false" aria-describedby="help error" placeholder="Personal access grant" maxlength="140">
+            <div class="mt-2 small fg-secondary" id="help">Not your password. Never paste a grant into chat.</div>
+            <p class="fg-danger mt-3" id="error" role="alert" hidden></p>
+          </section>
+          <div class="d-flex justify-content-end gap-3 mt-5 flex-wrap">
+            <button id="cancel" type="button" class="btn-outline theme-secondary btn-lg">Cancel</button>
+            <button id="connect" type="button" class="btn-solid theme-primary btn-lg">Connect for reading</button>
+          </div>
+        </div>
+      </div>
+    </article>
+    <p class="fg-secondary small mt-4 mb-0">This tab runs on your computer. If you use a cloud AI, the answers you request may be sent to its provider.</p>
+  </main>
+  <script nonce="{{nonce}}">
+    const byId = id => document.getElementById(id);
+    const key = location.hash.slice(1);
+    history.replaceState(null, '', '/');
+    const field = byId('grant');
+    const deadline = Date.now() + {{remaining}} * 1000;
+    let finished = false;
+    function finish(title, text) {
+      finished = true;
+      clearInterval(timer);
+      field.value = '';
+      byId('clock').hidden = byId('workflow').hidden = true;
+      byId('heading').textContent = title;
+      byId('outcome').hidden = false;
+      byId('outcome').textContent = text;
+      byId('heading').focus();
+    }
+    function tick() {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      if (!key || left <= 0) return finish('Sign-in expired', 'Return to your assistant and ask to connect again.');
+      byId('clock').textContent = `Time left ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`;
+    }
+    const timer = setInterval(tick, 1000);
+    tick();
+    async function submit(action) {
+      if (finished || byId('connect').disabled) return;
+      const grant = action === 'connect' ? field.value.trim() : '';
+      if (action === 'connect' && !/^tta_mcp_[A-Za-z0-9_-]{1,120}$/.test(grant)) {
+        byId('error').textContent = 'Copy the full personal grant from Local MCP access, then paste it here.';
+        byId('error').hidden = false;
+        field.setAttribute('aria-invalid', 'true');
+        field.select();
+        return;
+      }
+      field.value = '';
+      field.disabled = byId('connect').disabled = byId('cancel').disabled = true;
+      try {
+        const response = await fetch('/', {method:'POST', credentials:'omit', redirect:'error',
+          headers:{'Content-Type':'application/json','X-TTA-Request':key},body:JSON.stringify({action,grant})});
+        if (!response.ok) throw new Error();
+        if (action === 'cancel') finish('Sign-in cancelled', 'You can close this tab.');
+        else finish('Grant received', 'Return to your AI chat and say “I’m ready. Check my connection and show my online ToxTemps.” Your assistant will verify access.');
+      } catch {
+        finish('Could not confirm sign-in', 'Return to your assistant, check the connection and ask to reconnect if needed.');
+      }
+    }
+    field.addEventListener('input', () => {field.removeAttribute('aria-invalid'); byId('error').hidden = true;});
+    field.addEventListener('keydown', event => {if (event.key === 'Enter') submit('connect');});
+    byId('cancel').addEventListener('click', () => submit('cancel'));
+    byId('connect').addEventListener('click', () => submit('connect'));
+    window.addEventListener('pagehide', () => {field.value = '';});
+  </script>
+</body>
+</html>

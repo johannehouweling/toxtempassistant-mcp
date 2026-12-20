@@ -12,7 +12,7 @@ from .connected import api_client, validate_origin
 from .signin import SignIn, request_grant
 
 DEFAULT_ORIGIN = "https://toxtempassistant.vhp4safety.nl"
-CONNECT = "Ask whether to call connect_account. Use the local window, never ask for credentials in chat."
+CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
 def register_online(server: FastMCP) -> None:
@@ -37,14 +37,14 @@ def register_online(server: FastMCP) -> None:
                 "connected": False,
                 "pending": True,
                 "requires_user": True,
-                "next": "The sign-in window is open. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
+                "next": "The local sign-in tab is opening. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
             }
         pending = None
         if not value:
             return {
                 "connected": False,
                 "cancelled": True,
-                "next": "Stop. Do not reopen the window unless the researcher asks.",
+                "next": "Stop. Do not reopen the tab unless the researcher asks.",
             }
         if not re.fullmatch(r"tta_mcp_[A-Za-z0-9_-]{1,120}", value):
             raise Problem(
@@ -163,7 +163,7 @@ def register_online(server: FastMCP) -> None:
 
     @server.tool()
     def connect_account() -> dict:
-        """Open a private desktop sign-in window on request. No credentials or URL in chat."""
+        """Open a local browser sign-in tab on request. No credentials or URL in chat."""
         nonlocal pending
         if not grant and pending is None:
             pending = request_grant(origin)
