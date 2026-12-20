@@ -21,7 +21,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
 if ($request.mode -eq 'files') {
     $dialog = New-Object Windows.Forms.OpenFileDialog
-    $dialog.Title = 'Choose documents for ToxTempAssistant'
+    $dialog.Title = 'Select documents to share with your AI assistant'
     $dialog.Multiselect = $true
     $dialog.Filter = 'Documents|*.pdf;*.docx;*.txt;*.md|All files|*.*'
     if ($dialog.ShowDialog() -ne 'OK') { '[]'; exit }
@@ -41,8 +41,10 @@ if ($paths.Count -lt 1 -or $paths.Count -gt 12) {
     [void][Windows.Forms.MessageBox]::Show('Select 1 to 12 supported documents at a time.')
     '[]'; exit
 }
-$message = "Allow your AI app to read these documents for $($request.title)? A cloud model may send text to its provider.`n`n" + ($paths -join "`n")
-if ([Windows.Forms.MessageBox]::Show($message,'Share with your AI assistant?','OKCancel','Question','Button2') -ne 'OK') { '[]'; exit }
+if ($request.mode -eq 'folder') {
+    $message = "Allow your AI app to read these documents for $($request.title)? A cloud model may send text to its provider.`n`n" + ($paths -join "`n")
+    if ([Windows.Forms.MessageBox]::Show($message,'Share with your AI assistant?','OKCancel','Question','Button2') -ne 'OK') { '[]'; exit }
+}
 ConvertTo-Json -InputObject $paths -Compress
 """
 
@@ -152,7 +154,7 @@ def desktop_pick(mode: str, title: str) -> list[Path]:
         if not program:
             raise FileNotFoundError
     prompt = {
-        "files": "Choose documents for ToxTempAssistant",
+        "files": "Select documents to share with your AI assistant",
         "folder": "Review documents in one folder (no subfolders)",
         "export": "Save exports including quotes and source names in a new subfolder",
     }[mode]
@@ -185,6 +187,8 @@ def desktop_pick(mode: str, title: str) -> list[Path]:
             "Ask the researcher to choose individual PDF, DOCX, TXT or Markdown files in smaller batches.",
             user=True,
         )
+    if mode == "files":
+        return paths
     names_text = "\n".join(repr(str(path)) for path in paths)
     consent = f"Allow the AI app to read these documents for {title!r}? A cloud model may send text to its provider.\n\n{names_text}"
     if desktop_dialog(program, "confirm", consent) is None:

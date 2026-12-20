@@ -12,7 +12,7 @@ Both exports include the investigation and study titles. Check these before shar
 
 ## Choose documents
 
-Ask your assistant to open the file picker. Check the names and confirm. If you cancel, nothing is added. To add files from another location, say **“Let me choose another document for Practice.”** You can also ask to select a folder. That includes supported files directly in the folder, not subfolders. Select up to 12 files at a time.
+Ask your assistant to open the file picker. Opening one or more selected files lets your AI app read their contents. A cloud model may send text to its provider. For a folder, review the complete list and confirm once. If you cancel, nothing is added. To add files from another location, say **“Let me choose another document for Practice.”** You can also ask to select a folder. That includes supported files directly in the folder, not subfolders. Select up to 12 files at a time.
 
 You can use PDFs with selectable text, Word documents (`.docx`), UTF-8 plain text (`.txt`) and Markdown (`.md`). Scanned images need text recognition first. Your originals stay in place; the draft remembers their locations. If two files have the same name, the second gets a label such as `notes (2).txt` without renaming the original.
 

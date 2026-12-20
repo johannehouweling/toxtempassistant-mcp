@@ -14,7 +14,9 @@ from toxtempassistant_mcp import picker
         ("linux", "KDE", "kdialog"),
     ],
 )
-def test_choose_and_confirm(monkeypatch, tmp_path, platform, desktop, program):
+def test_only_folders_require_confirmation(
+    monkeypatch, tmp_path, platform, desktop, program
+):
     doc = tmp_path / "résumé 1.txt"
     doc.write_text("example")
     monkeypatch.setattr(picker, "is_wsl", lambda: False)
@@ -30,7 +32,23 @@ def test_choose_and_confirm(monkeypatch, tmp_path, platform, desktop, program):
     )
     monkeypatch.setattr(picker.subprocess, "run", run)
     assert picker.pick("files", "Study") == [doc]
-    assert run.call_count == 2
+    assert run.call_count == 1
+    other = tmp_path / "other.txt"
+    other.write_text("two")
+    names = [str(doc), str(other)]
+    result = json.dumps(names) if platform == "darwin" else "\n".join(names)
+    run.side_effect = [CompletedProcess([], 0, (result + "\n").encode())]
+    assert picker.pick("files", "Study") == [doc, other]
+    folder = json.dumps([str(tmp_path)]) if platform == "darwin" else str(tmp_path)
+    run.side_effect = [
+        CompletedProcess([], 0, folder.encode()),
+        CompletedProcess([], 1, b"", b""),
+    ]
+    assert picker.pick("folder", "Study") == []
+    assert run.call_count == 4
+    assert all(
+        name in run.call_args.args[0][-1] for name in ("other.txt", "résumé 1.txt")
+    )
     assert all(call.args[0][0] == program for call in run.call_args_list)
     run.reset_mock(side_effect=True)
     run.return_value = CompletedProcess([], 1, b"", b"")

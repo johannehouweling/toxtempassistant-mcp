@@ -43,7 +43,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
             if fixed
             else "Start with get_working_context. If undecided, select the requested scope with set_working_scope; ask only if unclear using the exact choices returned, never Local Library or Online Library. When the researcher chooses the Online option, use connect_now=true to start sign-in immediately. Follow next_tool before gathering assay details. Stay in scope until the researcher explicitly asks to switch. Never offer the other scope, even on failure. Refresh tools after changes. Online: inspect available_actions. For creation use list_online_isa and create_online_record. For editing use open_assay then prepare_online_assay. Offer change_online_access with consent if rights are missing. Browser approval is mandatory for every write; call check_online_write while pending. Never retry writes automatically. Local: confirm non-exact ISA matches and use explicit IDs. "
             "While sign-in is pending, call get_working_context without asking the user to reply. It verifies completed sign-in itself. Stop on cancellation or error; resume the original request on success. "
-            "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
+            "Ask which draft to use if uncertain. Before select_sources explain that selected documents can be read by the AI provider. Do not ask for extra confirmation for individual files. "
             "Never request credentials. For export offer choose_destination=true."
         ),
     )
@@ -199,7 +199,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
 
         @server.tool()
         async def select_sources(draft_id: str, folder: bool = False) -> dict:
-            """Open one local document picker. Continue pending requests with check_sources."""
+            """Opening selected files authorizes AI reading. Folders require list review. Continue pending requests with check_sources."""
             directory = target(draft_id)
             return await finish_selection(directory, "folder" if folder else "files")
 

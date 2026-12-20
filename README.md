@@ -58,7 +58,7 @@ Then ask your AI assistant:
 
 Each local ToxTemp describes one **assay** in a **study** within an **investigation**. To reuse the same study, say “Create another local assay called Practice 2 in the same study as Practice.” This does not create or change anything online.
 
-Select `notes.txt` and confirm. In the local review tab, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. End the review, then ask:
+Select `notes.txt` and click **Open** to let the assistant read it. In the local review tab, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. End the review, then ask:
 
 > Export Practice and let me choose where to save it.
 
