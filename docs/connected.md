@@ -6,7 +6,7 @@ Use this route for an existing assay, including one shared with you. If you only
 
 1. Complete [installation](../README.md#install-once). Ask your assistant: **“Are we connected online? Connect and list my online ToxTemps.”** Signing in on the website alone does not connect your AI app.
 2. In the local browser tab, click **Open Local MCP access**. In the new tab sign in to [ToxTempAssistant](https://toxtempassistant.vhp4safety.nl/) with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access**.
-3. Choose a duration (12 hours by default, up to 31 days), then **Create grant** in the Local MCP access dialog. Leave draft permission off for browsing. Click **Copy**, return to the **Connect your AI assistant** tab, paste the grant there and click **Connect for reading**. Never paste it into chat or AI settings. **Replace grant** disconnects clients using the previous one.
+3. If secure storage is available, choose a duration (12 hours by default, up to 31 days). Otherwise the desktop link offers a 12-hour grant and your assistant forgets it on restart. Choose **Create grant** with draft permission off for browsing. Click **Copy**, return to the **Connect your AI assistant** tab, paste there and click **Connect for reading**. Never paste it into chat or AI settings. **Replace grant** disconnects clients using the previous one.
 
 4. When you finish, say **“I’m ready. Check my connection and list my online ToxTemps.”** The assistant can respond while you sign in. You have six minutes to finish. If the timer expires or you close the tab early, ask to disconnect and then connect again. Cancel stops the attempt.
 
@@ -14,7 +14,15 @@ Ask **“Open the assay called Practice and show me its sections”** or **“Sh
 
 If Cline reports a 60-second timeout, update the software, set `"timeout": 300` inside the `toxtempassistant` entry in Cline’s MCP settings and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
 
-Ask **“Disconnect my online account”** to forget the connection. When a supported OS credential store is available, the desktop client automatically remembers the verified grant for this site across restarts until its original expiry. Otherwise it stays in memory only. Ask the assistant to check connection status to see whether access is remembered. Disconnecting clears the saved grant when the store is available. This does not sign you out of the website. To revoke access, visit [Local MCP access](https://toxtempassistant.vhp4safety.nl/account/mcp/).
+## Stop access
+
+**All devices:** On the website, open [Account → Local MCP access](https://toxtempassistant.vhp4safety.nl/account/mcp/) and choose **Revoke MCP access on all devices**. The next online request from each client using that grant is denied. No desktop connection is needed. Previously downloaded copies and chat history are not deleted.
+
+**This computer:** Ask **“Disconnect my online account.”** This clears the connection and removes the saved grant if the secure store is accessible. Other running clients may still have access. Use the website to revoke the grant everywhere.
+
+## Troubleshooting
+
+If no browser tab appears, check that the MCP runs on the computer with your browser. On WSL, check that Windows apps can launch from WSL and localhost forwarding is enabled. If you signed in and the website did not show the dialog, click **Open Local MCP access** again from the local tab. For a terminal-only listing, use the first command below.
 
 If the assistant only offers local drafts, update the desktop software and restart the MCP connection **without** `--folder`. The online tools are not available in v0.2.0 or in single-folder mode.
 

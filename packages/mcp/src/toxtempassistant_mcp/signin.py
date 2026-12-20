@@ -3,11 +3,16 @@
 import atexit
 import html
 import json
+import platform
 import re
 import secrets
+import shutil
+import socketserver
 import subprocess
 import sys
+import threading
 import time
+import webbrowser
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.resources import files
@@ -16,13 +21,51 @@ from toxtempassistant_core.problems import Problem
 
 WAIT_SECONDS = 120
 ATTEMPTS = 3
+LAUNCH_TIMEOUT = 15
+
+
+def is_wsl() -> bool:
+    return sys.platform == "linux" and "microsoft" in platform.release().lower()
+
+
+def launch_browser(url: str) -> bool:
+    """On WSL use the Windows browser rather than an unconfigured Linux desktop."""
+    if is_wsl():
+        for name in ("wslview", "explorer.exe", "/mnt/c/Windows/explorer.exe"):
+            program = shutil.which(name)
+            if not program:
+                continue
+            try:
+                result = subprocess.run(
+                    [program, url],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=4,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            # Explorer can return 1 even after handing off the link. The page
+            # acknowledgement, not this return code, confirms that it worked.
+            if result.returncode == 0 or (name != "wslview" and result.returncode == 1):
+                return True
+    return webbrowser.open_new_tab(url)
+
+
+class LocalServer(HTTPServer):
+    def server_bind(self) -> None:
+        # HTTPServer's reverse lookup can stall the first launch on macOS.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "127.0.0.1"
+        self.server_port = self.server_address[1]
 
 
 def unavailable(origin: str) -> Problem:
     return Problem(
         "signin_unavailable",
-        "Could not open the local connection tab.",
-        f"Ask the researcher to check their default browser or run toxtempassistant-mcp list {origin} in their terminal. Never request credentials in chat.",
+        "The browser did not confirm that the local sign-in page loaded.",
+        f"Do not say a tab opened. Check the default browser on the MCP computer. On WSL check Windows browser integration and localhost forwarding. For a terminal-only listing run toxtempassistant-mcp list {origin} on that computer. Never request credentials in chat.",
         user=True,
     )
 
@@ -30,17 +73,34 @@ def unavailable(origin: str) -> Problem:
 class SignIn:
     """Poll one private dialog instead of holding a tools/call open for a human."""
 
-    def __init__(self, origin: str):
+    def __init__(self, origin: str, storage: str):
         self.origin = origin
         try:
             self.child = subprocess.Popen(
-                [sys.executable, "-m", "toxtempassistant_mcp.signin", origin],
+                [sys.executable, "-m", "toxtempassistant_mcp.signin", origin, storage],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
             )
         except OSError as exc:
             raise unavailable(origin) from exc
+        # Wait only for the browser acknowledgement, never for human input.
+        pipe = self.child.stdout
+        if pipe is None:
+            self.close()
+            raise unavailable(origin)
+        started = threading.Event()
+
+        def handshake() -> None:
+            if pipe.readline() == b"ready\n":
+                started.set()
+
+        reader = threading.Thread(target=handshake, daemon=True)
+        reader.start()
+        reader.join(LAUNCH_TIMEOUT + 6)
+        if not started.is_set():
+            self.close()
+            raise unavailable(origin)
         atexit.register(self.close)
 
     def close(self) -> None:
@@ -70,11 +130,19 @@ class SignIn:
             self.close()
 
 
-def request_grant(origin: str) -> SignIn:
-    return SignIn(origin)
+def request_grant(origin: str, storage: str) -> SignIn:
+    return SignIn(origin, storage)
 
 
-def browser_prompt(origin: str, launch: Callable[[str], bool], seconds: int) -> str:
+def browser_prompt(
+    origin: str,
+    launch: Callable[[str], bool],
+    seconds: int,
+    *,
+    ready: Callable[[], None] | None = None,
+    launch_timeout: float = LAUNCH_TIMEOUT,
+    storage: str = "session",
+) -> str:
     """Serve a single-use page on loopback; the grant never enters a URL or log."""
     assets = files("toxtempassistant_mcp").joinpath("ui")
     layout = assets.joinpath("signin.html").read_text(encoding="utf8")
@@ -82,7 +150,8 @@ def browser_prompt(origin: str, launch: Callable[[str], bool], seconds: int) -> 
     key = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(24)
     outcome: str | None = None
-    deadline = time.monotonic() + seconds
+    acknowledged = False
+    deadline = time.monotonic() + launch_timeout
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 3
@@ -111,14 +180,23 @@ def browser_prompt(origin: str, launch: Callable[[str], bool], seconds: int) -> 
                 return
             page = (
                 layout.replace("{{nonce}}", nonce)
-                .replace("{{remaining}}", str(max(0, int(deadline - time.monotonic()))))
+                .replace("{{remaining}}", str(seconds))
+                .replace(
+                    "{{storage}}", "persistent" if storage == "persistent" else "session"
+                )
+                .replace(
+                    "{{storage_help}}",
+                    "Secure storage detected. Choose how long to allow access on the website."
+                    if storage == "persistent"
+                    else "Session only: reconnect after restarting the assistant. The grant expires after 12 hours.",
+                )
                 .replace("{{origin}}", html.escape(origin))
                 .replace("{{bootstrap}}", css)
             )
             self.reply(200, page.encode("utf8"))
 
         def do_POST(self) -> None:
-            nonlocal outcome
+            nonlocal outcome, acknowledged, deadline
             if (
                 self.path != "/"
                 or self.headers.get("Host") != host
@@ -139,6 +217,17 @@ def browser_prompt(origin: str, launch: Callable[[str], bool], seconds: int) -> 
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise TypeError
+                if data.get("action") == "ready":
+                    if not acknowledged:
+                        acknowledged = True
+                        deadline = time.monotonic() + seconds
+                        if ready:
+                            ready()
+                    self.reply(200)
+                    return
+                if not acknowledged:
+                    self.reply(409)
+                    return
                 if data.get("action") == "cancel":
                     value = ""
                 elif (
@@ -158,21 +247,30 @@ def browser_prompt(origin: str, launch: Callable[[str], bool], seconds: int) -> 
             outcome = value
             self.reply(200)
 
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LocalServer(("127.0.0.1", 0), Handler) as server:
         host = f"127.0.0.1:{server.server_port}"
         address = f"http://{host}"
-        if not launch(f"{address}/#{key}"):
-            raise SystemExit(1)
+        # Some browser launchers wait until the page has actually loaded.
+        threading.Thread(target=launch, args=(f"{address}/#{key}",), daemon=True).start()
         while outcome is None:
             server.timeout = deadline - time.monotonic()
             if server.timeout <= 0:
-                raise SystemExit(2)
+                raise SystemExit(2 if acknowledged else 3)
             server.handle_request()
     return outcome
 
 
-if __name__ == "__main__":
-    import webbrowser
+def notify_ready() -> None:
+    sys.stdout.buffer.write(b"ready\n")
+    sys.stdout.buffer.flush()
 
-    value = browser_prompt(sys.argv[1], webbrowser.open_new_tab, WAIT_SECONDS * ATTEMPTS)
+
+if __name__ == "__main__":
+    value = browser_prompt(
+        sys.argv[1],
+        launch_browser,
+        WAIT_SECONDS * ATTEMPTS,
+        ready=notify_ready,
+        storage=sys.argv[2],
+    )
     sys.stdout.buffer.write(value.encode("utf8"))

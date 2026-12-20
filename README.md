@@ -30,7 +30,7 @@ Ask your assistant:
 
 Follow the prompts in the local browser tab. Sign in on the website, choose how long access lasts (12 hours by default, up to 31 days), then paste the grant **back in the local tab, never in chat**. The desktop app remembers it in your operating system’s secure credential store when available. After clicking **Connect for reading**, tell the assistant **“I’m ready. Check my connection and show my online ToxTemps.”** [See the connection steps](docs/connected.md).
 
-Your local draft list is separate. An empty list on your computer says nothing about your online records.
+Your local draft list is separate. An empty list on your computer says nothing about your online records. You can [revoke access on all devices](docs/connected.md#stop-access) from the website at any time.
 
 ## Try your first draft
 

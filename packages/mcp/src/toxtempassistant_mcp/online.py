@@ -41,7 +41,8 @@ def register_online(server: FastMCP) -> None:
                 "connected": False,
                 "pending": True,
                 "requires_user": True,
-                "next": "The local sign-in tab is opening. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
+                "storage": vault.storage,
+                "next": "The local sign-in page confirmed it loaded. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
             }
         pending = None
         if not value:
@@ -158,7 +159,12 @@ def register_online(server: FastMCP) -> None:
         if waiting:
             return waiting
         if not grant:
-            return {"connected": False, "origin": origin, "next": CONNECT}
+            return {
+                "connected": False,
+                "origin": origin,
+                "storage": vault.storage,
+                "next": CONNECT,
+            }
         me = fetch("me/")
         if type(me.get("id")) is not int:
             raise bad_response()
@@ -169,7 +175,12 @@ def register_online(server: FastMCP) -> None:
             "remembered": vault.remembered,
             "expires_at": me.get("expires_at"),
             "access": "read-only MCP",
-            "next": "Call list_assays to see online ToxTemps.",
+            "next": (
+                ""
+                if vault.remembered
+                else "Tell the researcher this connection is not saved and will end when MCP stops. "
+            )
+            + "Call list_assays to see online ToxTemps.",
         }
 
     @server.tool()
@@ -179,7 +190,7 @@ def register_online(server: FastMCP) -> None:
         if not grant and pending is None:
             grant = vault.restore()
         if not grant and pending is None:
-            pending = request_grant(origin)
+            pending = request_grant(origin, vault.storage)
         return get_connection_status()
 
     @server.tool()

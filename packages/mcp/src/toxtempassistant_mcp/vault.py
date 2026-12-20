@@ -35,6 +35,7 @@ class Vault:
         self.origin = origin
         self.loaded = False
         self.remembered = False
+        self.storage = "session"
 
     def restore(self) -> str:
         if self.loaded:
@@ -45,6 +46,7 @@ class Vault:
             if backend is None:
                 return ""
             raw = backend.get_password(SERVICE, self.origin)
+            self.storage = "persistent"
             if not raw:
                 return ""
             record = json.loads(raw)
@@ -62,6 +64,8 @@ class Vault:
         return ""
 
     def save(self, grant: str, expires_at: str) -> None:
+        if self.storage != "persistent":
+            return
         try:
             if datetime.fromisoformat(expires_at) <= datetime.now(UTC):
                 return
@@ -73,10 +77,14 @@ class Vault:
                     json.dumps({"grant": grant, "expires_at": expires_at}),
                 )
                 self.remembered = True
+            else:
+                self.storage = "session"
         except Exception:  # noqa: BLE001 - never fall back to a file or expose native errors
             self.remembered = False
+            self.storage = "session"
 
     def forget(self, expected: str = "") -> bool:
+        # Never restore a stale entry after a failed delete in this process.
         self.loaded = True
         self.remembered = False
         try:

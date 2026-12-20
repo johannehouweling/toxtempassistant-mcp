@@ -41,6 +41,7 @@ def test_slow_signin_and_two_network_retries(monkeypatch):
     monkeypatch.setattr(httpx.Client, "send", send)
     app = create_server()
     assert call(app, "connect_account")["pending"]
+    assert launch.call_args.args[1] == "session"
     assert call(app, "connect_account")["pending"]
     assert not send.called
     assert call(app, "get_connection_status")["connected"]
@@ -68,7 +69,7 @@ def test_disconnect_closes_pending_window(monkeypatch):
     from toxtempassistant_mcp import online
 
     window = Mock(result=Mock(return_value=None))
-    monkeypatch.setattr(online, "request_grant", lambda origin: window)
+    monkeypatch.setattr(online, "request_grant", lambda origin, storage: window)
     app = create_server()
     assert call(app, "connect_account")["pending"]
     assert not call(app, "disconnect_account")["connected"]
@@ -104,6 +105,7 @@ def test_remember_verified_grant_until_disconnect_or_revocation(monkeypatch):
     monkeypatch.setattr(httpx.Client, "send", send)
     app = create_server()
     assert call(app, "connect_account")["remembered"]
+    assert launch.call_args.args[1] == "persistent"
     assert len(records) == 1
     resumed = create_server()
     assert call(resumed, "get_connection_status")["connected"]
@@ -153,7 +155,7 @@ def test_browse_then_disconnect(tmp_path, monkeypatch):
     monkeypatch.setattr(
         online,
         "request_grant",
-        lambda origin: Mock(result=Mock(return_value="tta_mcp_example")),
+        lambda origin, storage: Mock(result=Mock(return_value="tta_mcp_example")),
     )
     paths = []
 
@@ -217,7 +219,7 @@ def test_cancel_expiry_and_service_failure(monkeypatch):
     monkeypatch.setattr(
         online,
         "request_grant",
-        lambda origin: Mock(result=Mock(return_value=next(values))),
+        lambda origin, storage: Mock(result=Mock(return_value=next(values))),
     )
     responses = iter(
         [
@@ -248,7 +250,7 @@ def test_unsupported_keyring_is_never_used(monkeypatch):
     monkeypatch.setattr(
         online,
         "request_grant",
-        lambda origin: Mock(result=Mock(return_value="tta_mcp_example")),
+        lambda origin, storage: Mock(result=Mock(return_value="tta_mcp_example")),
     )
     monkeypatch.setattr(
         httpx.Client,
