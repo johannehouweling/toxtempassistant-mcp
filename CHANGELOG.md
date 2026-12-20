@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.1 (2026-12-20)
+
+### Bug Fixes
+
+- **scope**: Start sign-in from the named site choice and support cached Cline tools
+  ([`252502f`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/252502fa5f58f75735e4a7bdbb9518d3b9e7629e))
+
+
 ## v1.0.0 (2026-12-20)
 
 ### Bug Fixes
