@@ -2,6 +2,28 @@
 
 <!-- version list -->
 
+## v1.2.0 (2026-12-20)
+
+### Documentation
+
+- **mcp**: Explain approval, persistent working copies and recovery
+  ([`07ee45a`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/07ee45a103dfe1a271d41bdd81b6ae25ba51596e))
+
+### Features
+
+- **mcp**: Isolate durable online sessions and reconcile explicitly resumed checkouts
+  ([`55ebc3f`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/55ebc3fb23cefb0b48db2bcb9704cde3fa934e80))
+
+- **mcp**: Pause work without losing it and require browser confirmation to discard
+  ([`684a773`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/684a773f22c51f5aef7d4f636cd45b98aaa9cf50))
+
+- **mcp**: Queue exact browser-approved answers and sync independently of host polls
+  ([`034aea9`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/034aea955b427b7dd4cb41c12a01e86377b5e1b4))
+
+- **review**: Let researchers reject individual unsent proposals without uploading them
+  ([`bbc2ceb`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/bbc2ceb8b09594b99f56818f585b5fe6559a5b8b))
+
+
 ## v1.1.0 (2026-12-20)
 
 ### Bug Fixes
