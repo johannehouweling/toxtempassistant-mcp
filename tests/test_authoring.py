@@ -137,6 +137,16 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
         source=note.name,
         quote=note.read_text(),
     )
+    call("set_working_scope", scope="local", explicit_switch=True)
+    assert not call("list_drafts")["drafts"]
+    call("set_working_scope", scope="online", explicit_switch=True)
+    call("get_connection_status")
+    call("open_assay", assay_id=7)
+    assert call("list_online_sessions")["sessions"][0]["session_id"] == draft
+    assert (
+        call("prepare_online_assay", assay_id=7, resume_session=draft)["draft_id"]
+        == draft
+    )
     call("submit_online_answers", draft_id=draft)
     assert prompts[-1]["author_email"] == "researcher@example.org"
     assert prompts[-1]["comparison"][0]["quote"] == note.read_text()

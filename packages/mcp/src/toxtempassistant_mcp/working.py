@@ -67,7 +67,7 @@ class WorkingContext:
                         tools | {"review_online_creation", "discard_online_creation"}
                     ) - {"change_online_access"}
             if self.account.get("drafts") and self.editable:
-                tools.add("prepare_online_assay")
+                tools.update({"prepare_online_assay", "list_online_sessions"})
             return tools
         return CONTROLS.copy()
 

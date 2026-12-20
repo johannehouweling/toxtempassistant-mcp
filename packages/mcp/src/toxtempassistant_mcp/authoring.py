@@ -2,18 +2,18 @@
 
 import asyncio
 import json
+import shutil
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from toxtempassistant_core import initialize, load, verify, write
+from toxtempassistant_core import load, verify, write
 from toxtempassistant_core.matching import similarity
 from toxtempassistant_core.problems import Problem
 
-from . import reviewer
+from . import reviewer, sessions
 from .connected import payload
 from .contract import validate_account
 from .recovery import DesktopServer
@@ -36,13 +36,14 @@ class Authoring:
         self.context = server.working
         self.fetch = fetch
         self.post = post
-        self.temp: TemporaryDirectory[str] | None = None
+        self.temp: sessions.Checkout | None = None
         self.pending: Pending | None = None
         for method in (
             self.list_online_isa,
             self.create_online_record,
             self.review_online_creation,
             self.discard_online_creation,
+            self.list_online_sessions,
             self.prepare_online_assay,
             self.submit_online_answers,
             self.check_online_write,
@@ -59,7 +60,7 @@ class Authoring:
         self.context.checkout = ""
         self.context.editable = False
         if self.temp:
-            self.temp.cleanup()
+            self.temp.lease.close()
             self.temp = None
 
     def target(self, draft_id: str) -> Path:
@@ -69,12 +70,13 @@ class Authoring:
                 "Not the current online workspace.",
                 "Get the active draft_id from get_working_context. Never use a local draft ID.",
             )
-        return Path(self.temp.name) / draft_id
+        return self.temp.folder
 
     def discard_online_work(self, draft_id: str) -> dict:
         """Discard unsubmitted work only on explicit request. Does not modify the website."""
-        self.target(draft_id)
+        folder = self.target(draft_id)
         self.reset()
+        shutil.rmtree(folder)
         return {
             "discarded": True,
             "next": "Open the online assay again for a fresh snapshot.",
@@ -289,8 +291,18 @@ class Authoring:
             body["question_set_id"] = question_set_id
         return context
 
-    def prepare_online_assay(self, assay_id: int) -> dict:
-        """Prepare a private, session-only workspace for the opened editable online assay."""
+    def list_online_sessions(self) -> dict:
+        """List recoverable sessions for the opened assay and account. Ask before resuming."""
+        return {
+            "sessions": sessions.available(
+                self.context.origin,
+                self.context.account["account_id"],
+                self.context.selection["assay_id"],
+            )
+        }
+
+    def prepare_online_assay(self, assay_id: int, resume_session: str = "") -> dict:
+        """Start a private working copy. Only resume a session explicitly selected by the researcher."""
         if self.context.selection.get("assay_id") != assay_id:
             raise Problem(
                 "wrong_assay",
@@ -313,16 +325,20 @@ class Authoring:
                 "Check permissions and protected demo status on the website.",
                 user=True,
             )
-        temp = TemporaryDirectory(prefix="tta-online-")
-        key = uuid4().hex
-        initialize(Path(temp.name) / key, data["title"], [], data)
-        self.temp = temp
+        key = resume_session or uuid4().hex
+        self.temp = sessions.Checkout(
+            key,
+            data,
+            self.context.origin,
+            self.context.account["account_id"],
+            bool(resume_session),
+        )
         self.context.checkout = key
         return {
             "scope": "online",
             "draft_id": key,
             "assay_id": assay_id,
-            "next": "Choose supporting documents with select_sources. Use get_template, read_source and save_answer, then submit_online_answers for browser review. Temporary proposals are discarded on disconnect, switch or restart.",
+            "next": "Choose supporting documents with select_sources. Use get_template, read_source and save_answer, then submit_online_answers for browser review. Disconnecting or switching pauses work. Resume explicitly; approval is never replayed.",
         }
 
     def submit_online_answers(self, draft_id: str) -> dict:
