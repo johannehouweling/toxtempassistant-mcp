@@ -1,0 +1,210 @@
+import asyncio
+import json
+from unittest.mock import Mock
+
+import httpx
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+from toxtempassistant_mcp import online, reviewer, server
+
+
+def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    posts = []
+    prompts = []
+
+    def launch(url):
+        base, key = url.split("/#")
+        with httpx.Client(
+            base_url=base,
+            trust_env=False,
+            headers={"Origin": base, "X-Review": key},
+            transport=original_transport(),
+        ) as client:
+            prompts.append(client.post("/review", json={"action": "show"}).json())
+            assert client.post(
+                "/review",
+                json={"action": "accept" if len(prompts) > 1 else "close", "index": 0},
+            ).json()["done"]
+        return True
+
+    original_transport = httpx.HTTPTransport
+    monkeypatch.setattr(reviewer, "launch_browser", launch)
+
+    def handle(request):
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            if request.url.path.endswith("sync/"):
+                return httpx.Response(200, json={"revisions": {"1": 23}})
+            return httpx.Response(
+                201, json={"id": 7, "title": "Example", "level": "assay"}
+            )
+        if request.url.path.endswith("me/"):
+            return httpx.Response(
+                200, json={"id": 1, "drafts": True, "isa": True, "create": True}
+            )
+        if request.url.path.endswith("isa/"):
+            return httpx.Response(
+                200,
+                json={
+                    "investigations": [],
+                    "studies": [
+                        {
+                            "id": 2,
+                            "title": "Pilot",
+                            "can_create": True,
+                            "investigation_id": 1,
+                        }
+                    ],
+                    "questionnaires": [{"id": 4, "title": "v1"}],
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": 7,
+                "title": "Example",
+                "review": "/assay/7/",
+                "can_draft": True,
+                "questions": [
+                    {"id": "1", "text": "Title?", "section": "1", "heading": "Title"}
+                ],
+                "answers": {},
+                "template": "snapshot",
+            },
+        )
+
+    monkeypatch.setattr(
+        online,
+        "api_client",
+        lambda *_: httpx.Client(
+            base_url="https://example.org/", transport=httpx.MockTransport(handle)
+        ),
+    )
+    app = server.create_server()
+
+    def call(tool, **args):
+        return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
+
+    call("set_working_scope", scope="online")
+    call("connect_account")
+    assert call("list_online_isa")["studies"][0]["can_create"]
+    args = {
+        "level": "assay",
+        "parent_id": 2,
+        "title": "Example",
+        "description": "Synthetic",
+        "question_set_id": 4,
+    }
+    assert call("create_online_record", **args)["pending"] and not posts
+    assert call("check_online_write")["cancelled"] and not posts
+    call("create_online_record", **args)
+    assert call("check_online_write")["id"] == 7
+    assert posts == [args]
+    with pytest.raises(ToolError):
+        call("check_online_write")
+    call("open_assay", assay_id=7)
+    draft = call("prepare_online_assay", assay_id=7)["draft_id"]
+    note = tmp_path / "private.txt"
+    note.write_text("The synthetic example is documented here.")
+    monkeypatch.setattr(server, "pick", lambda *_: [note])
+    call("select_sources", draft_id=draft)
+    call(
+        "save_answer",
+        draft_id=draft,
+        question="1",
+        text="Example",
+        source=note.name,
+        quote=note.read_text(),
+    )
+    call("submit_online_answers", draft_id=draft)
+    assert prompts[-1]["comparison"][0]["quote"] == note.read_text()
+    assert note.name not in prompts[-1]["text"]
+    assert len(posts) == 1
+    assert call("check_online_write")["saved"] == 1
+    assert posts[1] == {
+        "template": "snapshot",
+        "changes": {"1": {"revision": None, "text": "Example", "abstained": False}},
+    }
+    assert not list((tmp_path / "drafts").glob("*"))
+
+
+@pytest.mark.parametrize(
+    "response,code",
+    [
+        (409, "write_conflict"),
+        (503, "unknown_result"),
+        (403, "access_denied"),
+        (401, "grant_expired"),
+    ],
+)
+def test_confirmed_write_never_retried(monkeypatch, response, code):
+    from concurrent.futures import Future
+
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    decision = Future()
+    decision.set_result(True)
+    monkeypatch.setattr(reviewer, "confirm_write", lambda *_: decision)
+    send = Mock(
+        side_effect=[
+            httpx.Response(200, json={"id": 1, "isa": True, "create": True}),
+            httpx.Response(
+                200, json={"investigations": [], "studies": [], "questionnaires": []}
+            ),
+            httpx.Response(response),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = server.create_server()
+
+    def call(tool, **args):
+        return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
+
+    call("set_working_scope", scope="online")
+    call("connect_account")
+    call("create_online_record", level="investigation", title="Test")
+    with pytest.raises(ToolError, match=code):
+        call("check_online_write")
+    with pytest.raises(ToolError):
+        call("check_online_write")
+    assert send.call_count == 3
+
+
+def test_read_only_cannot_create_or_stage(monkeypatch):
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    send = Mock(
+        return_value=httpx.Response(
+            200, json={"id": 1, "isa": True, "create": False, "drafts": False}
+        )
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = server.create_server(static_tools=True)
+
+    def call(tool, **args):
+        return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
+
+    call("set_working_scope", scope="online")
+    call("connect_account")
+    assert "change_online_access" in call("get_working_context")["available_actions"]
+    for tool in (
+        "create_online_record",
+        "prepare_online_assay",
+        "save_answer",
+        "submit_online_answers",
+    ):
+        with pytest.raises(ToolError, match="out_of_scope"):
+            call(tool)
+    assert send.call_count == 1

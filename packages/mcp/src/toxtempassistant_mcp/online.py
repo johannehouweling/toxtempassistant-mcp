@@ -9,6 +9,7 @@ from collections.abc import Callable
 import httpx
 from toxtempassistant_core.problems import Problem
 
+from .authoring import Authoring
 from .connected import api_client, validate_origin
 from .recovery import DesktopServer
 from .signin import SignIn, request_grant
@@ -21,7 +22,7 @@ POLL_INTERVAL = 0.25
 CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
-def register_online(server: DesktopServer) -> Callable[[], None]:
+def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None]]:
     """Restore only this site's authorized grant on the first online request."""
     origin = str(
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
@@ -67,7 +68,7 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
         grant = value
         return None
 
-    def fetch(path: str) -> dict:
+    def fetch(path: str, body: dict | None = None) -> dict:
         nonlocal grant
         if not grant:
             result = finish_signin()
@@ -87,13 +88,16 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
             )
         try:
             with api_client(origin, grant) as api:
-                for attempt in range(3):
+                for attempt in range(3 if body is None else 1):
                     if attempt:
                         time.sleep(0.5 * attempt)
                     try:
+                        if body is not None:
+                            response = api.post(path, json=body, timeout=20)
+                            break
                         response = api.get(path, timeout=10)
                     except (httpx.TimeoutException, httpx.NetworkError):
-                        if attempt == 2:
+                        if body is not None or attempt == 2:
                             raise
                         continue
                     if (
@@ -102,13 +106,28 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
                     ):
                         break
         except httpx.HTTPError as exc:
+            if body is not None:
+                raise Problem(
+                    "unknown_result",
+                    "The write result is uncertain.",
+                    "Verify the record on the website. Never repeat a write automatically.",
+                    user=True,
+                ) from exc
             raise Problem(
                 "online_unreachable",
                 "Could not reach the online service.",
                 "Stop automatic retries. Ask the researcher to check the network before trying again. Do not report an empty account.",
                 user=True,
             ) from exc
+        if body is not None and response.status_code in (400, 409):
+            raise Problem(
+                "write_conflict",
+                "Record rejected or changed; no changes applied.",
+                "Check for duplicate titles, invalid fields, protected answers or changed revisions. Review online before starting a fresh proposal.",
+                user=True,
+            )
         if response.status_code == 401:
+            author.reset()
             server.working.account.clear()
             server.working.selection.clear()
             vault.forget(grant)
@@ -120,6 +139,7 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
                 user=True,
             )
         if response.status_code in (403, 404):
+            author.reset()
             server.working.selection.clear()
         if response.status_code == 403:
             if path == "me/":
@@ -139,6 +159,13 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
                 "assay_unavailable",
                 "That assay no longer exists or is not accessible.",
                 "Refresh list_assays and use an ID shown there, not a local draft ID.",
+            )
+        if body is not None and not response.is_success:
+            raise Problem(
+                "unknown_result",
+                "The server did not confirm the write.",
+                "Check the website before any retry. Do not submit automatically.",
+                user=True,
             )
         if not response.is_success:
             raise Problem(
@@ -198,9 +225,18 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
         me = fetch("me/")
         if type(me.get("id")) is not int:
             raise bad_response()
-        if server.working.account.get("account_id") != me["id"]:
+        if (
+            server.working.account.get("account_id") != me["id"]
+            or (server.working.account.get("drafts") and me.get("drafts") is not True)
+            or (server.working.account.get("create") and me.get("create") is not True)
+            or (server.working.account.get("isa") and me.get("isa") is not True)
+        ):
+            author.reset()
             server.working.selection.clear()
         server.working.account = {
+            "create": me.get("create") is True and me.get("isa") is True,
+            "drafts": me.get("drafts") is True and me.get("isa") is True,
+            "isa": me.get("isa") is True,
             "account_id": me["id"],
             "remembered": vault.remembered,
             "expires_at": me.get("expires_at"),
@@ -213,13 +249,16 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
             "account_id": me["id"],
             "remembered": vault.remembered,
             "expires_at": me.get("expires_at"),
-            "access": "read-only MCP",
+            "capabilities": server.working.describe()["capabilities"],
+            "access": "Browser-confirmed authoring"
+            if server.working.account["drafts"] or server.working.account["create"]
+            else "read-only MCP",
             "next": (
                 ""
                 if vault.remembered
                 else "Tell the researcher this connection is not saved and will end when MCP stops. "
             )
-            + "Call list_assays to see online ToxTemps.",
+            + server.working.describe()["next"],
         }
 
     @server.tool()
@@ -239,6 +278,12 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
             server.working.signin_pending = True
         return await wait_for_status(deadline)
 
+    @server.tool()
+    async def change_online_access() -> dict:
+        """With consent reconnect to choose creation and/or draft rights on the website. Replacing access affects other clients."""
+        disconnect_account()
+        return await connect_account()
+
     def cancel_pending() -> None:
         nonlocal pending
         if pending is not None:
@@ -251,6 +296,7 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
         """Forget the desktop connection. Does not log out the browser or revoke the grant."""
         nonlocal grant
         cancel_pending()
+        author.reset()
         grant = ""
         server.working.account.clear()
         server.working.selection.clear()
@@ -331,6 +377,16 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
             "title": data["title"],
             "review_url": origin + review,
         }
+        if section and section not in {q["section"] for q in questions}:
+            raise Problem(
+                "unknown_section",
+                "Unknown online section ID.",
+                "Call open_assay without section and use an exact section key.",
+            )
+        server.working.editable = (
+            server.working.account.get("drafts") is True and data.get("can_draft") is True
+        )
+        info["can_draft"] = server.working.editable
         sections = {q["section"]: q["heading"] for q in questions}
         if not section:
             server.working.selection = {"assay_id": assay_id}
@@ -338,14 +394,10 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
                 **info,
                 "sections": sections,
                 "total": len(questions),
-                "next": "Pass a section key to open_assay to read answers. Use review_url to edit online.",
+                "next": "Use prepare_online_assay to draft from documents or open_assay for sections."
+                if server.working.editable
+                else "Use open_assay for sections. Check draft access and website permissions before editing.",
             }
-        if section not in sections:
-            raise Problem(
-                "unknown_section",
-                "Unknown online section ID.",
-                "Call open_assay without section and use a key from sections, not the printed number.",
-            )
         items = []
         for question in questions:
             if question["section"] == section:
@@ -364,4 +416,5 @@ def register_online(server: DesktopServer) -> Callable[[], None]:
         server.working.selection = {"assay_id": assay_id, "section": section}
         return {**info, "questions": items}
 
-    return cancel_pending
+    author = Authoring(server, fetch, fetch)
+    return author, cancel_pending

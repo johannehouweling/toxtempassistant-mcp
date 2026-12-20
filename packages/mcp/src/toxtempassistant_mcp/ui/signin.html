@@ -32,11 +32,11 @@
         <h1 class="fs-3xl mb-3" id="heading" tabindex="-1">Connect your AI assistant</h1>
         <p id="outcome" role="status" hidden></p>
         <div id="workflow">
-          <p class="fg-secondary">Your assistant can read your online ToxTemps, including shared assays. It can’t change them through this connection.</p>
+          <p class="fg-secondary">Your assistant can read your online ToxTemps, including shared assays. By default this connection is read-only. Online changes require your approval in a separate browser preview.</p>
           <section class="border-top pt-5 mt-5">
             <h2 class="fs-xl d-flex gap-3 align-items-center"><span class="step badge-subtle theme-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0">1</span>Copy a personal grant</h2>
             <p>{{storage_help}}</p>
-            <p>Sign in on the website. Leave draft access off. Select <strong>Create grant</strong>, then <strong>Copy</strong> and return here.</p>
+            <p>Sign in on the website. For authoring, enable only the permissions you need: creating records and/or saving draft answers. Select <strong>Create grant</strong>, then <strong>Copy</strong> and return here.</p>
             <a id="account" class="btn-outline theme-primary btn-lg" target="_blank" rel="noopener noreferrer" href="{{origin}}/account/mcp/?storage={{storage}}">Open Local MCP access <span aria-hidden="true">↗</span></a>
             <div class="small fg-secondary mt-2 site">{{origin}}</div>
           </section>
@@ -48,7 +48,7 @@
           </section>
           <div class="d-flex justify-content-end gap-3 mt-5 flex-wrap">
             <button id="cancel" type="button" class="btn-outline theme-secondary btn-lg">Cancel</button>
-            <button id="connect" type="button" class="btn-solid theme-primary btn-lg">Connect for reading</button>
+            <button id="connect" type="button" class="btn-solid theme-primary btn-lg">Connect</button>
           </div>
         </div>
       </div>

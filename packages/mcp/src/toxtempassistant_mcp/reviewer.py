@@ -4,6 +4,7 @@ import json
 import secrets
 import threading
 import time
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler
 from importlib.resources import files
 from pathlib import Path
@@ -22,6 +23,29 @@ def open_review(folder: Path) -> None:
         for q in state["questions"]
         if q["id"] in state["answers"]
     ]
+    show_review(state, proposals, folder=folder)
+
+
+def confirm_write(
+    destination: str, title: str, details: str, comparison: list[dict] | None = None
+) -> Future[bool]:
+    """Only the browser can approve the displayed immutable operation."""
+    decision: Future[bool] = Future()
+    show_review(
+        {"title": title, "comparison": comparison},
+        [({"id": "", "text": destination}, {"text": details, "source": "", "quote": ""})],
+        decision=decision,
+    )
+    return decision
+
+
+def show_review(
+    state: dict,
+    proposals: list[tuple[dict, dict]],
+    *,
+    folder: Path | None = None,
+    decision: Future[bool] | None = None,
+) -> None:
     assets = files("toxtempassistant_mcp").joinpath("ui")
     key = secrets.token_urlsafe(32)
     nonce = secrets.token_hex(16)
@@ -96,7 +120,11 @@ def open_review(folder: Path) -> None:
             except ValueError:
                 self.reply(400)
                 return
-            if finished.is_set() or time.monotonic() >= deadline:
+            if (
+                finished.is_set()
+                or (decision and decision.done())
+                or time.monotonic() >= deadline
+            ):
                 self.reply(410)
                 return
             action = request["action"]
@@ -111,7 +139,12 @@ def open_review(folder: Path) -> None:
                     self.reply(409)
                     return
                 question, answer = proposals[index]
-                if action != "skip":
+                if decision is not None:
+                    if action != "accept":
+                        self.reply(400)
+                        return
+                    decision.set_result(True)
+                elif action != "skip" and folder is not None:
                     try:
                         decide(folder, question["id"], answer, action)
                     except (ValueError, OSError):
@@ -120,7 +153,16 @@ def open_review(folder: Path) -> None:
                 index += 1
             if finished.is_set() or index >= len(proposals):
                 finished.set()
-                self.reply(200, {"done": True})
+                if decision is not None and not decision.done():
+                    decision.set_result(False)
+                self.reply(
+                    200,
+                    {
+                        "done": True,
+                        "online": decision is not None,
+                        "approved": action == "accept",
+                    },
+                )
                 return
             deadline = time.monotonic() + 1800
             question, answer = proposals[index]
@@ -129,6 +171,7 @@ def open_review(folder: Path) -> None:
             self.reply(
                 200,
                 {
+                    "online": decision is not None,
                     "title": state["title"],
                     "parents": [isa[k]["title"] for k in ("investigation", "study")]
                     if isa
@@ -138,6 +181,7 @@ def open_review(folder: Path) -> None:
                     "id": question["id"],
                     "question": question["text"],
                     "text": answer["text"],
+                    "comparison": state.get("comparison"),
                     "source": answer["source"],
                     "quote": answer["quote"],
                     "reviewed": bool(answer.get("reviewed")),
@@ -151,8 +195,14 @@ def open_review(folder: Path) -> None:
     def serve() -> None:
         with server:
             server.timeout = 0.5
-            while not finished.is_set() and time.monotonic() < deadline:
+            while (
+                not finished.is_set()
+                and not (decision and decision.done())
+                and time.monotonic() < deadline
+            ):
                 server.handle_request()
+            if decision is not None and not decision.done():
+                decision.cancel()
 
     threading.Thread(target=serve, daemon=True).start()
     try:
@@ -161,6 +211,13 @@ def open_review(folder: Path) -> None:
     except OSError:
         pass
     finished.set()
+    if decision is not None:
+        raise Problem(
+            "confirmation_unavailable",
+            "Online confirmation could not open. Nothing was sent.",
+            "Check the desktop browser, then request a new preview.",
+            user=True,
+        )
     raise Problem(
         "review_unavailable",
         "The browser did not open the local review page.",

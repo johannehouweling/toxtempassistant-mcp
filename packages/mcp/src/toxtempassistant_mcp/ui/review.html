@@ -20,7 +20,7 @@ blockquote { border-left:3px solid #006a59; padding-left:1rem; font-size:1.15rem
 </head>
 <body><main>
 <header class="d-flex justify-content-between align-items-center pb-3 mb-4">
-<strong>ToxTempAssistant</strong><span>Local review</span></header>
+<strong>ToxTempAssistant</strong><span id="label">Local review</span></header>
 <p id="message" role="status">Opening your draft…</p>
 <section id="review" hidden>
 <p id="parents" class="text-secondary mb-1"></p><h1 id="title"></h1>
@@ -28,6 +28,7 @@ blockquote { border-left:3px solid #006a59; padding-left:1rem; font-size:1.15rem
 <progress id="progress" aria-label="Review position"></progress>
 <article class="bg-white border rounded p-4 mt-3 mb-3">
 <h2 class="fs-4 mb-4" id="question" tabindex="-1"></h2>
+<div id="comparison"></div>
 <div class="row g-4">
 <section class="col-md-6"><h3 class="fs-6" id="status"></h3><p id="answer"></p></section>
 <section class="col-md-6"><h3 class="fs-6">Supporting evidence</h3><blockquote id="quote"></blockquote><p id="source" class="small text-secondary"></p></section>
@@ -36,7 +37,7 @@ blockquote { border-left:3px solid #006a59; padding-left:1rem; font-size:1.15rem
 <button class="btn" id="accept">Accept locally</button><button class="btn btn-outline-danger" id="reject">Reject proposal</button>
 <button class="btn btn-outline-secondary" id="skip">Skip</button><button class="btn btn-link ms-auto" id="close">End review</button>
 </div>
-<p class="small text-secondary mt-4">Decisions are saved immediately on this computer. Rejecting removes the local answer. Skipping leaves it unchanged.</p>
+<p id="notice" class="small text-secondary mt-4">Decisions are saved immediately on this computer. Rejecting removes the local answer. Skipping leaves it unchanged.</p>
 </section></main>
 <script nonce="{{nonce}}">
 const key=location.hash.slice(1), el=id=>document.getElementById(id);
@@ -51,7 +52,7 @@ async function send(action) {
     const item=await response.json();
     if (item.done) {
       el('review').hidden=true;
-      el('message').textContent='Review ended. You can close this tab and return to your assistant.';
+      el('message').textContent=item.online ? (item.approved ? 'Approved. Return to chat to check the submission result.' : 'Cancelled. Nothing was sent.') : 'Review ended. You can close this tab and return to your assistant.';
       return;
     }
     index=item.index;
@@ -65,6 +66,29 @@ async function send(action) {
     el('answer').textContent=item.text || 'Not in sources';
     el('quote').textContent=item.quote || 'No quotation provided.';
     el('source').textContent=item.source || '';
+    if (item.online) {
+      el('label').textContent='Online confirmation';
+      el('question').textContent=item.question;
+      el('comparison').replaceChildren();
+      for (const entry of item.comparison || []) {
+        const group = document.createElement('section');
+        group.className = 'mb-4 border-bottom';
+        for (const [tag, text] of [['h3',entry.question],['p','Current: '+(entry.previous || 'Unanswered')],['p','Proposed: '+(entry.proposed || 'Not in sources')],['blockquote',entry.quote],['p',entry.source ? 'Local evidence: '+entry.source : 'No document attached']]) {
+          const node = document.createElement(tag);
+          node.textContent = text;
+          group.append(node);
+        }
+        el('comparison').append(group);
+      }
+      el('status').textContent='Exact data to send';
+      el('answer').parentElement.className='col-12';
+      el('answer').className='font-monospace';
+      el('quote').parentElement.hidden=true;
+      for (const id of ['skip','reject','progress','position']) el(id).hidden=true;
+      el('accept').textContent='Approve online submission';
+      el('close').textContent='Cancel';
+      el('notice').textContent='Check the account, destination and all text. Submitted content may be visible to collaborators. Original documents are not attached.';
+    }
     el('review').hidden=false;
     el('question').focus({preventScroll:true});
     buttons.forEach(b=>b.disabled=false);

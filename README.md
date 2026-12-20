@@ -34,9 +34,15 @@ Ask your assistant:
 
 > Connect to my online ToxTempAssistant account and show my ToxTemps, including shared assays. Don’t create any local drafts.
 
-Follow the prompts in the local browser tab. Sign in on the website, choose how long access lasts if offered, then paste the grant **back in the local tab, never in chat**. Click **Connect for reading** and return to your chat. Your assistant should check access and continue automatically. The desktop app remembers access when secure storage is available. [See the connection steps](docs/connected.md).
+Follow the prompts in the local browser tab. Sign in on the website, choose how long access lasts if offered, then paste the grant **back in the local tab, never in chat**. Click **Connect** and return to your chat. Your assistant should check access and continue automatically. The desktop app remembers access when secure storage is available. [See the connection steps](docs/connected.md).
 
 Your local draft list is separate. An empty list on your computer says nothing about your online records. You can [revoke access on all devices](docs/connected.md#stop-access) from the website at any time.
+
+## Author online
+
+On a site with authoring enabled, ask **“Create My Test Assay online. Show me the available studies and questionnaires.”** Choose **creating records** and/or **saving draft answers** on the website when connecting. If already connected, ask to change online access. Replacing the grant affects other clients.
+
+Choose a study, supply a description and approve the preview in your browser. To draft answers, ask to open the assay, choose documents and prepare proposals. Check the answers and quotations before approving submission. Only the website can mark answers accepted. [See online authoring and temporary workspace limits](docs/connected.md#author-online).
 
 ## Try your first draft
 

@@ -6,19 +6,25 @@ Use this route for an existing assay, including one shared with you. If you only
 
 Choosing online does not inspect your local drafts. If access expires, reconnect in the same scope. To change scope, say “Switch to local drafts.” Returning online checks access again. Use **Disconnect** to forget saved access; switching scope alone does not revoke it.
 
-The online MCP tools currently only read. To create an assay on the public site, use the [website creation form](https://toxtempassistant.vhp4safety.nl/assay/create/) if permitted, then ask the assistant to refresh the list. The separate terminal sync workflow can propose answers for an existing assay, not create one. A grant cannot override the website’s permissions.
+## Author online
+
+1. Ask to work online. Enable **creating investigations, studies and assays** and/or **saving draft answers** only if needed. If already connected, ask to change online access. This disconnects the desktop first. Replacing a grant invalidates it on other clients. Older websites support browsing only.
+2. Ask to see available investigations, studies and questionnaires. Choose a parent or request a new one. For a new assay provide a title, description, study and questionnaire. Review each new record in the browser and approve or cancel. You cannot create under a parent you cannot edit. Protected demos are not authoring targets.
+3. Open an editable assay and ask to prepare answers. Select supporting files, then ask for proposed answers with exact quotations. The assistant uses a temporary workspace on this computer, not the local draft library. Keep the session open: switching scope, disconnecting, losing access or restarting discards temporary work. Ask to discard online work to leave the workspace without changing the website.
+4. Ask to submit the proposals. Compare the current and proposed answers against the quotations and inspect the exact outgoing data. Only changed answer text, abstentions and concurrency identifiers are sent. The AI app may still see document text. Browser approval is not acceptance of answers. Return to chat to check the result; if the chat pauses, ask to check the pending online write. Close with **Cancel** rather than just closing the tab.
+5. Review saved drafts on the website. If another person changed an answer or it is accepted or linked to documents, the whole batch may be refused. Check the website before retrying an uncertain save. Never send a grant in chat.
 
 ## Browse online without saving a local draft
 
 1. Complete [installation](../README.md#install-once). Ask your assistant: **“Are we connected online? Connect and list my online ToxTemps.”** Signing in on the website alone does not connect your AI app.
 2. In the local browser tab, click **Open Local MCP access** once. The website opens in a separate compact window or tab, depending on browser settings. If pop-ups are blocked, right-click the link and choose **Open link in new tab**. Sign in with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access** if the dialog isn’t already visible.
-3. If secure storage is available, choose a duration (12 hours by default, up to 31 days). Otherwise the desktop link offers a 12-hour grant and your assistant forgets it on restart. Choose **Create grant** with draft permission off for browsing. Click **Copy**, return to the **Connect your AI assistant** tab, paste there and click **Connect for reading**. Never paste it into chat or AI settings. **Replace grant** disconnects clients using the previous one.
+3. If secure storage is available, choose a duration (12 hours by default, up to 31 days). Otherwise the desktop link offers a 12-hour grant and your assistant forgets it on restart. Choose **Create grant** with draft permission off for browsing. Click **Copy**, return to the **Connect your AI assistant** tab, paste there and click **Connect**. Never paste it into chat or AI settings. **Replace grant** disconnects clients using the previous one.
 
 4. Return to chat. The assistant should detect completion and continue without a “Done” message. Some apps require permission for each status check. If your chat stops, ask **“Check my connection and list my online ToxTemps.”** You have six minutes to finish. If the timer expires or you close the tab early, ask to disconnect and then connect again. Cancel stops the attempt.
 
 Ask **“Open the assay called Practice and show me its sections”** or **“Show the answers in the first section and give me the web review link.”** The desktop tool reads the current record without creating a working copy. The AI app sees the titles and sections you request; its chat history may retain them. Use the web link to edit online.
 
-If Cline reports a 60-second timeout, update the software, set `"timeout": 300` inside the `toxtempassistant` entry in Cline’s MCP settings and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
+If Cline reports a 60-second timeout, update the software, set `"timeout": 300` inside the `toxtempassistant` entry in Cline’s MCP settings and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures on reads get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
 
 ## Stop access
 
