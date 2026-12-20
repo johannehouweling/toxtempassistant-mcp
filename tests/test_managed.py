@@ -4,7 +4,9 @@ import asyncio
 import json
 import os
 import sys
+from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -44,3 +46,52 @@ def test_no_folder_stdio(tmp_path):
             assert (await call("open_draft", draft_id=a))["answered"] == 1
 
     asyncio.run(run())
+
+
+def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
+    from toxtempassistant_mcp import server
+
+    monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path / "library"))
+    a, b = [tmp_path / name / "note.txt" for name in ("work", "archive")]
+    for doc in (a, b):
+        doc.parent.mkdir()
+        doc.write_text(f"Example text for review in {doc.parent.name}.")
+    selections = iter([[a, b], [], [a]])
+    monkeypatch.setattr(server, "pick", lambda *args: next(selections))
+    app = server.create_server()
+
+    def call(tool, **kwargs):
+        return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)
+
+    draft = call("start_draft", title="One")["draft_id"]
+    other = call("start_draft", title="Two")["draft_id"]
+    result = call("select_sources", draft_id=draft)
+    assert result["added"] == ["note.txt", "note (2).txt"]
+    assert call("select_sources", draft_id=draft)["cancelled"]
+    assert not call("select_sources", draft_id=draft)["added"]
+    assert (
+        call("read_source", draft_id=draft, name="note (2).txt")["text"] == b.read_text()
+    )
+    with pytest.raises(Exception, match="registered"):
+        call("read_source", draft_id=other, name="note.txt")
+    with pytest.raises(Exception, match="registered"):
+        call("read_source", draft_id=draft, name=str(a))
+    call(
+        "save_answer",
+        draft_id=draft,
+        question="1.1",
+        text="Title",
+        source="note.txt",
+        quote=a.read_text(),
+    )
+    with pytest.raises(Exception, match="cited"):
+        call("remove_source", draft_id=draft, name="note.txt")
+    out = call("export_draft", draft_id=draft)
+    assert str(tmp_path / "work") not in Path(out["files"][0]).read_text()
+    call("remove_source", draft_id=draft, name="note (2).txt")
+    assert b.exists() and not list((tmp_path / "library").rglob("*.txt"))
+    a.write_text("different text")
+    assert call("check_sources", draft_id=draft)["sources"] == {"note.txt": "changed"}
+    assert call("check_draft", draft_id=draft)["invalid"] == ["1.1"]
+    a.unlink()
+    assert call("check_sources", draft_id=draft)["sources"] == {"note.txt": "unavailable"}

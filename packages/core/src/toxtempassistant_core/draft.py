@@ -53,6 +53,72 @@ def source(root: Path, name: str) -> tuple[str, str]:
     return hashlib.sha256(raw).hexdigest(), extract(path.suffix.lower(), raw)
 
 
+def add_sources(root: Path, paths: list[Path]) -> list[str]:
+    """Register researcher-selected files by reference. Commit the batch only on success."""
+    state = load(root)
+    locations = state.setdefault("source_paths", {})
+    added = []
+    for selected in paths:
+        if selected.is_symlink() or not selected.is_file():
+            raise ValueError("Select regular files, not shortcuts or symbolic links")
+        path = selected.resolve(strict=True)
+        if str(path) in locations.values():
+            continue
+        if path in (root / "toxtemp.md", root / "toxtemp.jsonld"):
+            raise ValueError("Cannot use this draft's own export as a source")
+        alias = path.name
+        count = 1
+        while alias in state["sources"]:
+            count += 1
+            alias = f"{path.stem} ({count}){path.suffix}"
+        try:
+            digest, _ = source(path.parent, path.name)
+        except Exception as error:
+            raise ValueError(
+                f"Cannot read {alias}. Choose a readable PDF, DOCX, TXT or Markdown document."
+            ) from error
+        locations[alias] = str(path)
+        state["sources"][alias] = digest
+        added.append(alias)
+    if added:
+        write(root / ".tta.json", json.dumps(state))
+    return added
+
+
+def remove_source(root: Path, name: str) -> None:
+    """Forget an uncited source. The original document is never touched."""
+    state = load(root)
+    if name not in state["sources"]:
+        raise ValueError("Not a registered source")
+    if any(a["source"] == name for a in state["answers"].values()):
+        raise ValueError("Cannot remove a cited source")
+    del state["sources"][name]
+    state.get("source_paths", {}).pop(name, None)
+    write(root / ".tta.json", json.dumps(state))
+
+
+def source_path(root: Path, state: dict, name: str) -> Path:
+    if name not in state["sources"] or Path(name).name != name:
+        raise ValueError("Not a registered source")
+    path = Path(state.get("source_paths", {}).get(name, root / name))
+    if path.is_symlink() or path.resolve() != path or not path.is_file():
+        raise ValueError("Source unavailable; check the original document")
+    return path
+
+
+def check_sources(root: Path) -> dict[str, str]:
+    state = load(root)
+    result = {}
+    for name, digest in state["sources"].items():
+        try:
+            with source_path(root, state, name).open("rb") as f:
+                same = hashlib.file_digest(f, "sha256").hexdigest() == digest
+            result[name] = "available" if same else "changed"
+        except (ValueError, OSError, RuntimeError):
+            result[name] = "unavailable"
+    return result
+
+
 def extract(suffix: str, raw: bytes) -> str:
     """Extract text, without OCR, from supported documents."""
     from io import BytesIO
@@ -113,12 +179,14 @@ def load(root: Path) -> dict:
 
 def registered(root: Path, state: dict, name: str) -> str:
     """Return source text only while the registered fingerprint matches."""
-    if name not in state["sources"]:
-        raise ValueError("Not a registered source")
-    digest, text = source(root, name)
-    if digest != state["sources"][name]:
+    try:
+        path = source_path(root, state, name)
+        raw = path.read_bytes()
+    except (OSError, RuntimeError) as error:
+        raise ValueError("Source unavailable") from error
+    if hashlib.sha256(raw).hexdigest() != state["sources"][name]:
         raise ValueError("Source changed since registration")
-    return text
+    return extract(path.suffix.lower(), raw)
 
 
 def verify(root: Path, state: dict, answer: dict) -> None:
@@ -182,7 +250,7 @@ def review(root: Path) -> None:
         write(root / ".tta.json", json.dumps(state))
 
 
-def export(root: Path, state: dict) -> None:
+def export(root: Path, state: dict, *, destination: Path | None = None) -> None:
     """Produce local human and machine-readable exports, excluding connection state."""
     parts = []
     lines = ["# " + state["title"]]
@@ -229,5 +297,6 @@ def export(root: Path, state: dict) -> None:
         "name": state["title"],
         "hasPart": parts,
     }
-    write(root / "toxtemp.jsonld", json.dumps(doc, indent=2, ensure_ascii=False))
-    write(root / "toxtemp.md", "\n\n".join(lines))
+    output = destination or root
+    write(output / "toxtemp.jsonld", json.dumps(doc, indent=2, ensure_ascii=False))
+    write(output / "toxtemp.md", "\n\n".join(lines))

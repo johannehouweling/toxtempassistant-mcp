@@ -13,8 +13,12 @@ from toxtempassistant_core import (
     verify,
     write,
 )
+from toxtempassistant_core.draft import add_sources
+from toxtempassistant_core.draft import check_sources as source_status
+from toxtempassistant_core.draft import remove_source as forget
 
-from .library import allocate, drafts, resolve, summary
+from .library import allocate, drafts, export_to, resolve, summary
+from .picker import pick
 
 
 def create_server(root: Path | None = None) -> FastMCP:
@@ -28,7 +32,8 @@ def create_server(root: Path | None = None) -> FastMCP:
             "Use get_template for the configured draft."
             if fixed
             else "List drafts or start a new draft. Pass its draft_id to every operation. "
-            "Ask which draft to use if uncertain. Never infer a draft from a title alone."
+            "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
+            "Never request credentials. For export offer choose_destination=true."
         ),
     )
 
@@ -60,6 +65,26 @@ def create_server(root: Path | None = None) -> FastMCP:
             """Resume a draft by ID. No global active draft is changed."""
             folder = resolve(draft_id)
             return {**summary(folder), "sources": list(load(folder)["sources"])}
+
+        @server.tool()
+        def select_sources(draft_id: str, folder: bool = False) -> dict:
+            """Ask the researcher to choose files or a folder. Repeat for other locations."""
+            directory = resolve(draft_id)
+            paths = pick("folder" if folder else "files", load(directory)["title"])
+            if not paths:
+                return {"cancelled": True, "added": []}
+            return {"cancelled": False, "added": add_sources(directory, paths)}
+
+        @server.tool()
+        def check_sources(draft_id: str) -> dict:
+            """List each source alias and whether the original is available or changed."""
+            return {"sources": source_status(resolve(draft_id))}
+
+        @server.tool()
+        def remove_source(draft_id: str, name: str) -> dict:
+            """Detach an uncited source when requested. Does not delete the original."""
+            forget(resolve(draft_id), name)
+            return {"removed": name}
 
     @server.tool()
     def get_template(section: str = "", draft_id: str = "") -> dict:
@@ -126,10 +151,18 @@ def create_server(root: Path | None = None) -> FastMCP:
         return report(root, load(root))
 
     @server.tool()
-    def export_draft(draft_id: str = "") -> dict:
-        """Write local JSON-LD and Markdown exports; no uploads."""
+    def export_draft(draft_id: str = "", choose_destination: bool = False) -> dict:
+        """Export Markdown and JSON-LD. Offer a destination picker to the researcher."""
         root = target(draft_id)
-        export(root, load(root))
-        return {"files": ["toxtemp.jsonld", "toxtemp.md"]}
+        if choose_destination and fixed is None:
+            paths = pick("export", load(root)["title"])
+            if not paths:
+                return {"cancelled": True}
+            output = export_to(root, paths[0])
+        else:
+            export(root, load(root))
+            output = root
+        names = ["toxtemp.jsonld", "toxtemp.md"]
+        return {"files": names if fixed else [str(output / name) for name in names]}
 
     return server

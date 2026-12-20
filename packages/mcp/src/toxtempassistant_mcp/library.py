@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from toxtempassistant_core import load
+from toxtempassistant_core import export, load
 
 
 def library() -> Path:
@@ -33,6 +33,16 @@ def allocate() -> Path:
     root = library() / uuid4().hex
     root.mkdir(mode=0o700)
     return root
+
+
+def export_to(root: Path, directory: Path) -> Path:
+    """Never overwrite documents in the user-selected destination."""
+    if not directory.is_dir():
+        raise ValueError("Select an existing destination directory")
+    output = directory.resolve() / f"ToxTemp-{uuid4().hex[:10]}"
+    output.mkdir(mode=0o700)
+    export(root, load(root), destination=output)
+    return output
 
 
 def resolve(draft_id: str) -> Path:
