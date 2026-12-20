@@ -21,6 +21,7 @@ from toxtempassistant_core.draft import remove_source as forget
 from toxtempassistant_core.matching import search
 from toxtempassistant_core.problems import Problem
 
+from .connected import payload
 from .library import create_local, drafts, export_to, resolve, summary
 from .online import register_online
 from .picker import pick
@@ -358,6 +359,10 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
         verify(root, state, answer)
         state["answers"][question] = answer
         write(root / ".tta.json", json.dumps(state))
+        if server.working.checkout:
+            server.working.sync_status.update(
+                state="drafting", pending_review=len(payload(state)["changes"])
+            )
         return {"status": status}
 
     @server.tool()

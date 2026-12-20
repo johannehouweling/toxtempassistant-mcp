@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from unittest.mock import Mock
 
 import httpx
@@ -151,8 +152,15 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
     assert prompts[-1]["author_email"] == "researcher@example.org"
     assert prompts[-1]["comparison"][0]["quote"] == note.read_text()
     assert note.name not in prompts[-1]["text"]
-    assert len(posts) == 1
+    for _ in range(100):
+        if len(posts) == 2:
+            break
+        time.sleep(0.02)
+    assert len(posts) == 2  # no host poll drives the upload
     assert call("check_online_write")["saved"] == 1
+    assert posts[1].pop("session_uuid") == draft
+    assert posts[1].pop("sync_uuid")
+    assert call("get_working_context")["synchronisation"]["synced"] == 1
     assert posts[1] == {
         "template": "snapshot",
         "changes": {"1": {"revision": None, "text": "Example", "abstained": False}},

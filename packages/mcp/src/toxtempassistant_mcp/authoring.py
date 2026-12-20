@@ -1,4 +1,4 @@
-"""Online authoring: one temporary checkout and one immutable browser approval."""
+"""Online authoring: one recoverable checkout and one immutable browser approval."""
 
 import asyncio
 import json
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from toxtempassistant_core import load, verify, write
+from toxtempassistant_core import load, verify
 from toxtempassistant_core.matching import similarity
 from toxtempassistant_core.problems import Problem
 
@@ -17,6 +17,7 @@ from . import reviewer, sessions
 from .connected import payload
 from .contract import validate_account
 from .recovery import DesktopServer
+from .sync import ReviewQueue
 
 
 @dataclass
@@ -37,6 +38,7 @@ class Authoring:
         self.fetch = fetch
         self.post = post
         self.temp: sessions.Checkout | None = None
+        self.queue: ReviewQueue | None = None
         self.pending: Pending | None = None
         for method in (
             self.list_online_isa,
@@ -52,6 +54,10 @@ class Authoring:
             server.tool()(method)
 
     def reset(self) -> None:
+        if self.queue:
+            self.queue.stop()
+            self.queue = None
+        self.context.sync_status = {}
         if self.pending:
             self.pending.decision.cancel()
             self.pending = None
@@ -129,6 +135,7 @@ class Authoring:
         title: str,
         context: str,
         comparison: list[dict] | None = None,
+        snapshot: dict | None = None,
     ) -> dict:
         account = self.context.account["account_id"]
         identity = validate_account(self.fetch("me/?approval=1"))
@@ -147,6 +154,28 @@ class Authoring:
                 "Check the signed-in account and permissions, and confirm the website supports author identification before retrying.",
                 user=True,
             )
+        if comparison and snapshot is not None:
+            folder = self.target(self.context.checkout)
+            queue = ReviewQueue(self.context, folder, snapshot, self.post)
+            self.queue = queue
+            self.context.awaiting = True
+            try:
+                reviewer.review_answers(
+                    f"{self.context.origin} · Account {account} · {context}",
+                    email,
+                    comparison,
+                    queue,
+                )
+            except Exception:
+                queue.stop()
+                self.context.awaiting = False
+                self.queue = None
+                raise
+            return {
+                "pending": True,
+                "next_tool": "check_online_write",
+                "next": "Review in the browser. Approval saves automatically. Poll only for status.",
+            }
         future = reviewer.confirm_write(
             f"{self.context.origin} · Account {account} · {context}",
             title,
@@ -334,6 +363,13 @@ class Authoring:
             bool(resume_session),
         )
         self.context.checkout = key
+        state = load(self.temp.folder)
+        self.context.sync_status = {
+            "state": "ready",
+            "pending_review": len(payload(state)["changes"]),
+            "last_sync": state.get("last_sync"),
+            "pending_sync": 0,
+        }
         return {
             "scope": "online",
             "draft_id": key,
@@ -371,10 +407,29 @@ class Authoring:
             "Submit draft answers",
             f"{remote['title']} (assay #{remote['id']})",
             comparison,
+            state,
         )
 
     async def check_online_write(self) -> dict:
         """Wait briefly for human approval. Submit a confirmed preview at most once, never retry an uncertain write."""
+        if self.queue:
+            queue = self.queue
+            for _ in range(80):
+                if queue.done.done():
+                    break
+                await asyncio.sleep(0.1)
+            if not queue.done.done():
+                return {
+                    "pending": True,
+                    "next_tool": "check_online_write",
+                    "synchronisation": queue.status.copy(),
+                }
+            if self.queue is queue:
+                self.queue = None
+                self.context.awaiting = False
+            if queue.done.cancelled():
+                return {"cancelled": True}
+            return queue.done.result()
         pending = self.pending
         if not pending:
             raise Problem(
@@ -405,41 +460,7 @@ class Authoring:
                 "cancelled": True,
                 "next": "Nothing sent. Stop and wait for the researcher.",
             }
-        if pending.path == "isa/":
-            return self.send_creation(pending.body)
-        folder = self.target(self.context.checkout)
-        state = load(folder)
-        if payload(state) != pending.body:
-            raise Problem(
-                "changed_preview",
-                "The proposals changed.",
-                "Review the new preview before submitting.",
-            )
-        for key in pending.body["changes"]:
-            verify(folder, state, state["answers"][key])
-        revisions = self.post(pending.path, pending.body).get("revisions")
-        if not isinstance(revisions, dict) or any(
-            type(revisions.get(k)) is not int for k in pending.body["changes"]
-        ):
-            raise Problem(
-                "unknown_result",
-                "Save result unclear.",
-                "Verify answers online before any retry.",
-                user=True,
-            )
-        for key, change in pending.body["changes"].items():
-            state["remote"]["answers"][key] = {
-                **change,
-                "revision": revisions[key],
-                "accepted": False,
-                "linked": False,
-            }
-        write(folder / ".tta.json", json.dumps(state))
-        return {
-            "saved": len(pending.body["changes"]),
-            "review_url": self.context.origin + state["remote"]["review"],
-            "next": "Proposals saved, not accepted. Review on the website.",
-        }
+        return self.send_creation(pending.body)
 
     def send_creation(self, body: dict) -> dict:
         """One POST; never retry an uncertain result."""

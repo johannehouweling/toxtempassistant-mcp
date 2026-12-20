@@ -131,10 +131,17 @@
       el('payload').hidden = false;
       el('data').textContent = item.text;
       el('skip').hidden = el('reject').hidden = true;
-      el('accept').textContent = item.comparison ? 'Approve draft submission' : item.title;
-      el('close').textContent = 'Cancel';
+      el('accept').textContent = item.sync ? 'Approve and save' : item.title;
+      if (item.sync) {
+        el('skip').hidden = false;
+        el('tracking').hidden = false;
+        el('position').textContent = `Answer ${item.index + 1} of ${item.total} · ${item.sync.synced || 0} saved · ${item.sync.pending_sync} queued`;
+        el('progress').max = item.total;
+        el('progress').value = item.index + 1;
+      }
+      el('close').textContent = item.sync ? 'End review' : 'Cancel';
       el('notice').className = 'alert theme-info mt-4 mb-0';
-      el('notice').textContent = item.comparison ? 'Check the destination and text before approving. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
+      el('notice').textContent = item.comparison ? 'Approved answers save automatically as drafts. Ending review does not undo approvals. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
     }
 
     function finish(message, color) {
@@ -156,6 +163,7 @@
         if (!response.ok) throw new Error();
         const item = await response.json();
         if (item.done) {
+          if (item.sync) return finish(item.sync.pending_sync ? 'Saving approved drafts in the background. Check the result in your assistant.' : 'Review ended. Check sync status in your assistant.', 'info');
           if (!item.online) return finish('Review ended. You can close this tab and return to your assistant.', 'success');
           if (!item.approved) return finish('Cancelled. Nothing was sent.', 'secondary');
           return finish('Approved. Return to chat to check the submission result.', 'success');

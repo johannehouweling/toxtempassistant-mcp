@@ -34,6 +34,7 @@ class WorkingContext:
     signin_pending: bool = False
     checkout: str = ""
     editable: bool = False
+    sync_status: dict = field(default_factory=dict)
     awaiting: bool = False
     staged_creation: dict = field(default_factory=dict)
 
@@ -110,6 +111,7 @@ class WorkingContext:
                 result["staged_creation"] = self.staged_creation.copy()
             if self.checkout:
                 result["draft_id"] = self.checkout
+                result["synchronisation"] = self.sync_status.copy()
             if not self.account:
                 result["next_tool"] = (
                     "get_working_context"

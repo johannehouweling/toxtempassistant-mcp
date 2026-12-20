@@ -14,6 +14,7 @@ from toxtempassistant_core.draft import decide
 from toxtempassistant_core.problems import Problem
 
 from .signin import LocalServer, connector_icon, launch_browser
+from .sync import ReviewQueue
 
 
 def open_review(folder: Path) -> None:
@@ -43,11 +44,41 @@ def confirm_write(
     return decision
 
 
+def review_answers(
+    destination: str, email: str, comparison: list[dict], queue: ReviewQueue
+) -> None:
+    proposals = [
+        (
+            {"id": k, "text": destination},
+            {
+                "text": json.dumps(
+                    {"template": queue.template, "changes": {k: queue.changes[k]}},
+                    indent=2,
+                    ensure_ascii=False,
+                ),
+                "source": "",
+                "quote": "",
+            },
+        )
+        for k in queue.keys
+    ]
+    show_review(
+        {
+            "title": "Review online drafts",
+            "comparison": comparison,
+            "author_email": email,
+        },
+        proposals,
+        queue=queue,
+    )
+
+
 def show_review(
     state: dict,
     proposals: list[tuple[dict, dict]],
     *,
     folder: Path | None = None,
+    queue: ReviewQueue | None = None,
     decision: Future[bool] | None = None,
 ) -> None:
     assets = files("toxtempassistant_mcp").joinpath("ui")
@@ -134,6 +165,8 @@ def show_review(
                 return
             action = request["action"]
             if action == "close":
+                if queue:
+                    queue.decide([], True)
                 finished.set()
             elif action != "show":
                 if (
@@ -144,7 +177,14 @@ def show_review(
                     self.reply(409)
                     return
                 question, answer = proposals[index]
-                if decision is not None:
+                if queue:
+                    if action not in ("accept", "skip"):
+                        self.reply(400)
+                        return
+                    queue.decide(
+                        [index] if action == "accept" else [], index + 1 == len(proposals)
+                    )
+                elif decision is not None:
                     if action != "accept":
                         self.reply(400)
                         return
@@ -164,7 +204,8 @@ def show_review(
                     200,
                     {
                         "done": True,
-                        "online": decision is not None,
+                        "online": decision is not None or queue is not None,
+                        "sync": queue.status.copy() if queue else None,
                         "approved": action == "accept",
                     },
                 )
@@ -176,7 +217,8 @@ def show_review(
             self.reply(
                 200,
                 {
-                    "online": decision is not None,
+                    "online": decision is not None or queue is not None,
+                    "sync": queue.status.copy() if queue else None,
                     "title": state["title"],
                     "parents": [isa[k]["title"] for k in ("investigation", "study")]
                     if isa
@@ -186,9 +228,11 @@ def show_review(
                     "id": question["id"],
                     "question": question["text"],
                     "text": answer["text"],
-                    "comparison": state.get("comparison"),
+                    "comparison": [state["comparison"][index]]
+                    if queue
+                    else state.get("comparison"),
                     "author_email": state.get("author_email")
-                    if decision is not None
+                    if decision is not None or queue
                     else None,
                     "source": answer["source"],
                     "quote": answer["quote"],
@@ -206,9 +250,12 @@ def show_review(
             while (
                 not finished.is_set()
                 and not (decision and decision.done())
+                and not (queue and queue.done.done())
                 and time.monotonic() < deadline
             ):
                 server.handle_request()
+            if queue and not queue.closed:
+                queue.decide([], True)
             if decision is not None and not decision.done():
                 decision.cancel()
 

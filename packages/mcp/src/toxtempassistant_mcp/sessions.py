@@ -118,6 +118,7 @@ class Checkout:
                         "Check the website before preparing a fresh session. The saved copy is unchanged.",
                         user=True,
                     )
+            state.pop("outgoing", None)
             remote["answers"] = data["answers"]
             write(self.folder / ".tta.json", json.dumps(state))
         except Exception:
