@@ -2,6 +2,30 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-20)
+
+### Bug Fixes
+
+- **mcp**: Avoid client timeouts during sign-in and retry transient reads twice
+  ([`2cc0a4f`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/2cc0a4fda7c66636bfdab6a915a5da5f74e972cc))
+
+- **signin**: Confirm browser load, prefer Windows on WSL and communicate storage availability
+  ([`3c75425`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/3c75425dea225329a8b60fc6ea190e3853ce22be))
+
+### Documentation
+
+- Explain the new 12-hour grant and copy action
+  ([`d6184a6`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/d6184a6fa622193376e48cc6ae0ba1a1c9c5f1b8))
+
+### Features
+
+- **account**: Remember verified grants across restarts with native keyring backends
+  ([`08403dc`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/08403dca0f8552bc744425cacd91f3c879bf6a23))
+
+- **desktop**: Replace the Tk sign-in prompt with a local Bootstrap 6 browser tab
+  ([`e3b67f7`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/e3b67f7bdeb2cdd4ac66441e32c706637652d13f))
+
+
 ## v0.3.0 (2026-12-20)
 
 ### Features
