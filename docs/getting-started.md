@@ -18,7 +18,7 @@ You can use PDFs with selectable text, Word documents (`.docx`), UTF-8 plain tex
 
 ## Review your draft
 
-In the review window, compare each proposed answer with the quotation. Choose **Accept locally** to protect an answer, **Reject proposal** to remove the local suggestion or **Skip** to leave it unchanged. Close the window before asking for more edits.
+In the local browser tab, compare each proposed answer with the quotation. Choose **Accept locally** to protect an answer, **Reject proposal** to remove the local suggestion or **Skip** to leave it unchanged. Select **End review** before asking for more edits. Decisions are saved immediately. The page expires after 30 minutes of inactivity or when the MCP stops. If the browser cannot open, use the terminal review command below.
 
 Tell the assistant **“Export Practice and let me choose where to save it.”** Select a destination. Open the new `ToxTemp-…` subfolder there. `toxtemp.md` is readable in a text editor; `toxtemp.jsonld` is for software. Both include quotes. Re-export after further changes.
 
@@ -26,7 +26,7 @@ Next time, say **“Show my drafts and reopen Practice.”** Drafts are saved au
 
 ## If something goes wrong
 
-- **No file window?** Check behind your AI app. On Windows or WSL, document selection uses Windows dialogs (enable Windows interop for WSL). Other desktops need Python with Tk. You have five minutes to select and confirm files. If your chat pauses, ask it to check sources for this draft, not to open another picker. If you use a remote computer, the window opens on the computer running the tool.
+- **No file window?** Check behind your AI app. On Windows or WSL, document selection uses Windows dialogs (enable Windows interop for WSL). macOS uses its built-in file dialogs. On Linux install Zenity or KDialog; KDE prefers KDialog. You have five minutes to select and confirm files. If your chat pauses, ask it to check sources for this draft, not to open another picker. If you use a remote computer, the window opens on the computer running the tool.
 - **A file moved or changed?** Ask the assistant to check the sources. Restore the original at its old location, or keep the old draft and start another for the revised documents. An uncited source can be detached without deleting the file.
 - **Already used the older preview?** Your `--folder` setup still works with that folder. It does not automatically import those drafts into the new list.
 

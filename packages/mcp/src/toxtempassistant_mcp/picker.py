@@ -1,8 +1,11 @@
 """Run desktop dialogs without sharing the MCP stdio channel."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
+from html import escape
 from pathlib import Path
 
 from toxtempassistant_core.problems import Problem
@@ -26,7 +29,9 @@ if ($request.mode -eq 'files') {
 } else {
     $dialog = New-Object Windows.Forms.FolderBrowserDialog
     $dialog.Description = 'Choose a folder to review documents (no subfolders)'
+    if ($request.mode -eq "export") { $dialog.Description = "Save exports including quotes and source names in a new subfolder" }
     if ($dialog.ShowDialog() -ne 'OK') { '[]'; exit }
+    if ($request.mode -eq "export") { ConvertTo-Json -InputObject @($dialog.SelectedPath) -Compress; exit }
     $paths = @(Get-ChildItem -LiteralPath $dialog.SelectedPath -File | Where-Object {
         $_.Extension -in '.pdf','.docx','.txt','.md' -and
         $_.Name -notmatch '^(\.|~\$)' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
@@ -78,103 +83,134 @@ def windows_pick(mode: str, title: str) -> list[Path]:
     return [Path(name) for name in names]
 
 
+MAC_DIALOG = """
+function run(args) {
+    const app = Application.currentApplication();
+    app.includeStandardAdditions = true;
+    try {
+        if (args[0] === 'confirm') {
+            app.displayDialog(args[1], {buttons:['Cancel','Allow'], defaultButton:'Cancel', cancelButton:'Cancel'});
+            return 'approved';
+        }
+        const items = args[0] === 'files' ? app.chooseFile({withPrompt:args[1], multipleSelectionsAllowed:true}) : [app.chooseFolder({withPrompt:args[1]})];
+        return JSON.stringify(items.map(item => item.toString()));
+    } catch (error) {
+        if (error.errorNumber === -128) return 'cancelled';
+        throw error;
+    }
+}
+"""
+
+
+def desktop_dialog(program: str, mode: str, prompt: str) -> str | None:
+    if program == "osascript":
+        cmd = [program, "-l", "JavaScript", "-e", MAC_DIALOG, mode, prompt]
+    elif program == "zenity":
+        if mode == "confirm":
+            cmd = [
+                program,
+                "--question",
+                "--no-markup",
+                "--default-cancel",
+                "--text",
+                prompt,
+            ]
+        else:
+            cmd = [program, "--file-selection", "--title", prompt]
+            cmd += (
+                ["--multiple", "--separator=\n"] if mode == "files" else ["--directory"]
+            )
+    elif mode == "confirm":
+        cmd = [program, "--warningcontinuecancel", "<pre>" + escape(prompt) + "</pre>"]
+    else:
+        cmd = [program, "--title", prompt]
+        cmd += (
+            ["--multiple", "--separate-output", "--getopenfilename"]
+            if mode == "files"
+            else ["--getexistingdirectory"]
+        )
+    result = subprocess.run(
+        cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=300, check=False
+    )
+    if result.returncode == 1 and not result.stderr:
+        return None
+    result.check_returncode()
+    text = result.stdout.decode().removesuffix("\n")
+    return None if program == "osascript" and text == "cancelled" else text
+
+
+def desktop_pick(mode: str, title: str) -> list[Path]:
+    if sys.platform == "darwin":
+        program = "osascript"
+    else:
+        preferred = (
+            ("kdialog", "zenity")
+            if "KDE" in os.getenv("XDG_CURRENT_DESKTOP", "").upper()
+            else ("zenity", "kdialog")
+        )
+        program = next((name for name in preferred if shutil.which(name)), "")
+        if not program:
+            raise FileNotFoundError
+    prompt = {
+        "files": "Choose documents for ToxTempAssistant",
+        "folder": "Review documents in one folder (no subfolders)",
+        "export": "Save exports including quotes and source names in a new subfolder",
+    }[mode]
+    result = desktop_dialog(program, mode, prompt)
+    if not result:
+        return []
+    names = json.loads(result) if program == "osascript" else result.split("\n")
+    paths = [Path(name) for name in names]
+    if (
+        not paths
+        or not all(p.is_absolute() for p in paths)
+        or (mode != "files" and len(paths) != 1)
+    ):
+        raise ValueError("Invalid selection")
+    if mode == "export":
+        return paths
+    if mode == "folder":
+        paths = sorted(
+            p
+            for p in paths[0].iterdir()
+            if p.is_file()
+            and not p.is_symlink()
+            and not p.name.startswith((".", "~$"))
+            and p.suffix.lower() in {".txt", ".md", ".pdf", ".docx"}
+        )
+    if not 1 <= len(paths) <= 12:
+        raise Problem(
+            "selection_size",
+            "Select 1 to 12 supported documents.",
+            "Ask the researcher to choose individual PDF, DOCX, TXT or Markdown files in smaller batches.",
+            user=True,
+        )
+    names_text = "\n".join(repr(str(path)) for path in paths)
+    consent = f"Allow the AI app to read these documents for {title!r}? A cloud model may send text to its provider.\n\n{names_text}"
+    if desktop_dialog(program, "confirm", consent) is None:
+        return []
+    return paths
+
+
 def pick(mode: str, title: str) -> list[Path]:
     try:
-        if mode != "export" and (is_wsl() or sys.platform == "win32"):
+        if is_wsl() or sys.platform == "win32":
             return windows_pick(mode, title)
-        result = subprocess.run(
-            [sys.executable, "-m", "toxtempassistant_mcp.picker", mode],
-            input=json.dumps(title).encode(),
-            capture_output=True,
-            timeout=300,
-            check=True,
-        )
+        return desktop_pick(mode, title)
+    except Problem:
+        raise
     except subprocess.TimeoutExpired as error:
         raise Problem(
             "picker_timeout",
-            "The picker closed after five minutes. No selection was applied.",
-            "Wait for the researcher to request another attempt; do not open a second dialog automatically.",
+            "The picker timed out. No selection was applied.",
+            "Wait for the researcher to request another attempt; do not reopen automatically.",
             user=True,
         ) from error
     except (subprocess.CalledProcessError, OSError, ValueError) as error:
         action = "export DIRECTORY" if mode == "export" else "add FILE"
         raise Problem(
             "picker_unavailable",
-            "The local picker could not run. Check desktop access and Windows interop on WSL.",
-            f"Ask the researcher to run toxtempassistant-mcp --draft ID {action} in a terminal with the current draft ID. Do not supply paths through MCP.",
+            "The desktop picker could not run.",
+            f"Check desktop access (Zenity or KDialog on Linux), or ask the researcher to run toxtempassistant-mcp --draft ID {action} in a terminal. Never ask for paths in chat.",
             user=True,
         ) from error
-    return [Path(p) for p in json.loads(result.stdout)]
-
-
-def dialog(mode: str, title: str) -> list[str]:
-    import tkinter as tk
-    from tkinter import filedialog, messagebox
-
-    window = tk.Tk()
-    window.withdraw()
-    try:
-        if mode == "export":
-            dest = filedialog.askdirectory(
-                parent=window,
-                mustexist=True,
-                title="Save exports including quotes and source names in a new subfolder",
-            )
-            return [dest] if dest else []
-        if mode == "folder":
-            directory = filedialog.askdirectory(
-                parent=window,
-                mustexist=True,
-                title="Choose a folder to review its documents (no subfolders)",
-            )
-            if not directory:
-                return []
-            paths = sorted(
-                p
-                for p in Path(directory).iterdir()
-                if p.is_file()
-                and not p.is_symlink()
-                and not p.name.startswith((".", "~$"))
-                and p.suffix.lower() in {".txt", ".md", ".pdf", ".docx"}
-            )
-            if not paths:
-                messagebox.showinfo(
-                    "ToxTempAssistant", "No supported documents found.", parent=window
-                )
-                return []
-        else:
-            paths = [
-                Path(p)
-                for p in filedialog.askopenfilenames(
-                    parent=window,
-                    title="Choose documents for ToxTempAssistant",
-                    filetypes=[
-                        ("Documents", "*.txt *.md *.pdf *.docx"),
-                        ("All files", "*"),
-                    ],
-                )
-            ]
-        if not paths:
-            return []
-        # Individual consent matters: never approve a truncated or hidden list.
-        if len(paths) > 12:
-            messagebox.showinfo(
-                "ToxTempAssistant",
-                "Choose up to 12 files at a time using Select files.",
-                parent=window,
-            )
-            return []
-        names = "\n".join(str(path) for path in paths)
-        if messagebox.askokcancel(
-            "Share with your AI assistant?",
-            f"Allow the AI app to read these documents for {title!r}? A cloud model may send their text to its provider.\n\n{names}",
-            parent=window,
-        ):
-            return [str(path) for path in paths]
-        return []
-    finally:
-        window.destroy()
-
-
-if __name__ == "__main__":
-    print(json.dumps(dialog(sys.argv[1], json.load(sys.stdin))))

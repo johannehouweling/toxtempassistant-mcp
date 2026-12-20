@@ -20,7 +20,7 @@ You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and 
 
 **Already using Cline?** In MCP settings, set `"timeout": 300` alongside `command` and `args` in the `toxtempassistant` entry, then restart the connection. New settings include this five-minute limit. If another app rejects `timeout`, omit just that field.
 
-Keep the extracted software in place. You can close the terminal now.
+For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macOS use system dialogs. Keep the extracted software in place. You can close the terminal now.
 
 ## See my online ToxTemps
 
@@ -40,11 +40,11 @@ Save a plain text file named `notes.txt` anywhere on your computer with this one
 
 Then ask your AI assistant:
 
-> Create a local investigation called Training, a study called Pilot and an assay called Practice. Let me choose my note. Answer only question 1.1 with an exact quote from the note, then open the review window.
+> Create a local investigation called Training, a study called Pilot and an assay called Practice. Let me choose my note. Answer only question 1.1 with an exact quote from the note, then open the local review tab.
 
 Each local ToxTemp describes one **assay** in a **study** within an **investigation**. To reuse the same study, say “Create another local assay called Practice 2 in the same study as Practice.” This does not create or change anything online.
 
-Select `notes.txt` and confirm. In the review window, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. Close the window, then ask:
+Select `notes.txt` and confirm. In the local review tab, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. End the review, then ask:
 
 > Export Practice and let me choose where to save it.
 

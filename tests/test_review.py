@@ -31,3 +31,39 @@ def test_review_and_answer_only_sync(tmp_path, monkeypatch):
         "template": "abc",
         "changes": {"7": {"revision": None, "text": "My title", "abstained": False}},
     }
+
+
+def test_browser_review(tmp_path, monkeypatch):
+    import httpx
+    from toxtempassistant_mcp import reviewer
+
+    initialize(tmp_path, "Example", [], investigation="Project", study="Study")
+    state = load(tmp_path)
+    state["answers"]["1.1"] = {
+        "text": "",
+        "quote": "",
+        "source": "",
+        "status": "not_in_sources",
+    }
+    write(tmp_path / ".tta.json", json.dumps(state))
+
+    def launch(url):
+        base, key = url.split("/#")
+        with httpx.Client(base_url=base, trust_env=False) as client:
+            assert "Accept locally" in client.get("/").text
+            assert client.post("/review", json={"action": "accept"}).status_code == 403
+            client.headers.update({"Origin": base, "X-Review": key})
+            item = client.post("/review", json={"action": "show"}).json()
+            assert item["title"] == "Example" and item["id"] == "1.1"
+            assert (
+                client.post("/review", json={"action": "accept", "index": 3}).status_code
+                == 409
+            )
+            assert client.post("/review", json={"action": "accept", "index": 0}).json()[
+                "done"
+            ]
+        return True
+
+    monkeypatch.setattr(reviewer, "launch_browser", launch)
+    reviewer.open_review(tmp_path)
+    assert load(tmp_path)["answers"]["1.1"]["reviewed"]

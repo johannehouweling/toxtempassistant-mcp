@@ -60,6 +60,43 @@ def create_server(root: Path | None = None) -> FastMCP:
             return fixed
         return resolve(draft_id)
 
+    selections: dict[tuple[Path, bool], Future[list[Path]]] = {}
+
+    async def await_picker(directory: Path, mode: str) -> list[Path] | dict:
+        exporting = mode == "export"
+        key = (directory, exporting)
+        if key not in selections:
+            title = load(directory)["title"]
+            request: Future[list[Path]] = Future()
+
+            def choose() -> None:
+                try:
+                    request.set_result(pick(mode, title))
+                except Exception as exc:  # noqa: BLE001 - relay worker errors to MCP recovery
+                    request.set_exception(exc)
+
+            Thread(target=choose, daemon=True).start()
+            selections[key] = request
+        selection = selections[key]
+        deadline = asyncio.get_running_loop().time() + PICK_WAIT
+        while not selection.done():
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                return {
+                    "pending": True,
+                    "requires_user": False,
+                    "next_tool": "export_draft" if exporting else "check_sources",
+                    "draft_id": directory.name,
+                    "next": "Repeat export_draft with this draft_id and choose_destination=true while pending."
+                    if exporting
+                    else "Call check_sources with this draft_id while pending. Do not reopen the picker or ask for paths.",
+                }
+            await asyncio.sleep(min(0.1, remaining))
+        if selections.get(key) is not selection:
+            return {"next": "Selection already handled. Do not reopen automatically."}
+        del selections[key]
+        return selection.result()
+
     if fixed is None:
         register_online(server)
 
@@ -102,29 +139,16 @@ def create_server(root: Path | None = None) -> FastMCP:
             folder = resolve(draft_id)
             return {**summary(folder), "sources": list(load(folder)["sources"])}
 
-        selections: dict[Path, Future[list[Path]]] = {}
+        @server.tool()
+        async def select_sources(draft_id: str, folder: bool = False) -> dict:
+            """Open one local document picker. Continue pending requests with check_sources."""
+            directory = resolve(draft_id)
+            return await finish_selection(directory, "folder" if folder else "files")
 
-        async def finish_selection(directory: Path) -> dict:
-            selection = selections[directory]
-            deadline = asyncio.get_running_loop().time() + PICK_WAIT
-            while not selection.done():
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    return {
-                        "pending": True,
-                        "requires_user": False,
-                        "next_tool": "check_sources",
-                        "draft_id": directory.name,
-                        "next": "Call check_sources with this draft_id while pending. Do not reopen the picker or ask for paths.",
-                    }
-                await asyncio.sleep(min(0.1, remaining))
-            if selections.get(directory) is not selection:
-                return {
-                    "sources": source_status(directory),
-                    "next": "Selection already handled. Do not reopen automatically.",
-                }
-            del selections[directory]
-            paths = selection.result()
+        async def finish_selection(directory: Path, mode: str = "files") -> dict:
+            paths = await await_picker(directory, mode)
+            if isinstance(paths, dict):
+                return paths
             if not paths:
                 return {
                     "cancelled": True,
@@ -141,28 +165,10 @@ def create_server(root: Path | None = None) -> FastMCP:
             }
 
         @server.tool()
-        async def select_sources(draft_id: str, folder: bool = False) -> dict:
-            """Open one local document picker. Continue pending requests with check_sources."""
-            directory = resolve(draft_id)
-            if directory not in selections:
-                title = load(directory)["title"]
-                selection: Future[list[Path]] = Future()
-
-                def choose() -> None:
-                    try:
-                        selection.set_result(pick("folder" if folder else "files", title))
-                    except Exception as exc:  # noqa: BLE001 - relay worker errors to MCP recovery
-                        selection.set_exception(exc)
-
-                Thread(target=choose, daemon=True).start()
-                selections[directory] = selection
-            return await finish_selection(directory)
-
-        @server.tool()
         async def check_sources(draft_id: str) -> dict:
             """List each source alias and whether the original is available or changed."""
             directory = resolve(draft_id)
-            if directory in selections:
+            if (directory, False) in selections:
                 result = await finish_selection(directory)
                 if not result.get("pending"):
                     result["sources"] = source_status(directory)
@@ -299,7 +305,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         return report(root, load(root))
 
     @server.tool()
-    def export_draft(draft_id: str = "", choose_destination: bool = False) -> dict:
+    async def export_draft(draft_id: str = "", choose_destination: bool = False) -> dict:
         """Export Markdown and JSON-LD. Offer a destination picker to the researcher."""
         root = target(draft_id)
         if choose_destination and fixed is not None:
@@ -309,7 +315,9 @@ def create_server(root: Path | None = None) -> FastMCP:
                 "Omit choose_destination, then ask the researcher to copy the two exports if needed.",
             )
         if choose_destination:
-            paths = pick("export", load(root)["title"])
+            paths = await await_picker(root, "export")
+            if isinstance(paths, dict):
+                return paths
             if not paths:
                 return {
                     "cancelled": True,

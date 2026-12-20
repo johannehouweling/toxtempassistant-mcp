@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local review · ToxTempAssistant</title>
+<style nonce="{{nonce}}">{{bootstrap}}</style>
+<style nonce="{{nonce}}">
+body { background:#f4f7f6; color:#193832; overflow-wrap:anywhere; }
+main { max-width:66rem; margin:auto; padding:clamp(1rem,4vw,3rem); }
+header { border-bottom:1px solid #c1d1cb; }
+h1, blockquote { font-family:Georgia,serif; }
+h1 { font-size:clamp(2rem,4vw,3rem); }
+progress { width:100%; accent-color:#006a59; height:.55rem; }
+#answer, blockquote { white-space:pre-wrap; line-height:1.65; }
+blockquote { border-left:3px solid #006a59; padding-left:1rem; font-size:1.15rem; }
+#accept { background:#006a59; color:white; }
+#accept:hover { background:#00483c; }
+</style>
+</head>
+<body><main>
+<header class="d-flex justify-content-between align-items-center pb-3 mb-4">
+<strong>ToxTempAssistant</strong><span>Local review</span></header>
+<p id="message" role="status">Opening your draft…</p>
+<section id="review" hidden>
+<p id="parents" class="text-secondary mb-1"></p><h1 id="title"></h1>
+<div id="position" class="mt-4 small" aria-live="polite"></div>
+<progress id="progress" aria-label="Review position"></progress>
+<article class="bg-white border rounded p-4 mt-3 mb-3">
+<h2 class="fs-4 mb-4" id="question" tabindex="-1"></h2>
+<div class="row g-4">
+<section class="col-md-6"><h3 class="fs-6" id="status"></h3><p id="answer"></p></section>
+<section class="col-md-6"><h3 class="fs-6">Supporting evidence</h3><blockquote id="quote"></blockquote><p id="source" class="small text-secondary"></p></section>
+</div></article>
+<div class="d-flex gap-2 flex-wrap">
+<button class="btn" id="accept">Accept locally</button><button class="btn btn-outline-danger" id="reject">Reject proposal</button>
+<button class="btn btn-outline-secondary" id="skip">Skip</button><button class="btn btn-link ms-auto" id="close">End review</button>
+</div>
+<p class="small text-secondary mt-4">Decisions are saved immediately on this computer. Rejecting removes the local answer. Skipping leaves it unchanged.</p>
+</section></main>
+<script nonce="{{nonce}}">
+const key=location.hash.slice(1), el=id=>document.getElementById(id);
+history.replaceState(null,'','/');
+let index=-1;
+async function send(action) {
+  const buttons=document.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try {
+    const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-Review':key},body:JSON.stringify({action,index})});
+    if (!response.ok) throw new Error();
+    const item=await response.json();
+    if (item.done) {
+      el('review').hidden=true;
+      el('message').textContent='Review ended. You can close this tab and return to your assistant.';
+      return;
+    }
+    index=item.index;
+    el('message').textContent='';
+    el('parents').textContent=item.parents.join(' / ');
+    el('title').textContent=item.title;
+    el('position').textContent=`Answer ${index+1} of ${item.total}`;
+    el('progress').max=item.total; el('progress').value=index+1;
+    el('question').textContent=`${item.id} · ${item.question}`;
+    el('status').textContent=item.reviewed?'Accepted locally':'Proposed answer';
+    el('answer').textContent=item.text || 'Not in sources';
+    el('quote').textContent=item.quote || 'No quotation provided.';
+    el('source').textContent=item.source || '';
+    el('review').hidden=false;
+    el('question').focus({preventScroll:true});
+    buttons.forEach(b=>b.disabled=false);
+  } catch {
+    el('review').hidden=true;
+    el('message').textContent='Could not verify the review session or save this decision. Check the draft and original sources, then reopen review from your assistant.';
+  }
+}
+for (const button of document.querySelectorAll('button')) button.onclick=()=>send(button.id);
+send('show');
+</script></body></html>
