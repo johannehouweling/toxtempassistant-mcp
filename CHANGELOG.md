@@ -2,6 +2,34 @@
 
 <!-- version list -->
 
+## v1.0.0 (2026-12-20)
+
+### Bug Fixes
+
+- **import**: Keep MCP responsive during selection and use Windows dialogs on WSL
+  ([`3f837c1`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/3f837c1707a807ed90c1617d479bd61877469f38))
+
+### Features
+
+- **desktop**: Replace Tkinter with native pickers and local Bootstrap review
+  ([`0e4f216`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/0e4f216cda8a3e32a6c2c92a6dceec107c38cc18))
+
+- **drafts**: Require a local investigation and study for every new assay
+  ([`de27ca4`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/de27ca4f5e6ceb869be2332792740932ff96b9a3))
+
+- **isa**: Rank all local candidates and confirm ambiguous matches before creation
+  ([`00deca3`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/00deca30dd148643955949e2f9e9cc2c29ddec16))
+
+- **online**: Create ISA records and submit evidence-backed drafts with browser approval
+  ([`1e266b6`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/1e266b6bd01016c27c72754e0915acd4df0e2ab6))
+
+- **online**: Require matching API contract and guide researchers through updates
+  ([`d5253dd`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/d5253ddd95e61a605a367915b9ed9aa79b8fe83d))
+
+- **scope**: Enforce session-local working context and notify hosts of tool changes
+  ([`1dfb00c`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/1dfb00c11d49296418591177341da73af2d73f64))
+
+
 ## v0.4.1 (2026-12-20)
 
 ### Bug Fixes
