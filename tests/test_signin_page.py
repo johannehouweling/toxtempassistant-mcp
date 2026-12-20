@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
+from subprocess import TimeoutExpired
 from unittest.mock import Mock
 
 import httpx
@@ -31,6 +32,28 @@ def test_wsl_prefers_windows_browser(monkeypatch):
         "/mnt/c/Windows/explorer.exe",
         "http://127.0.0.1:1234/#example",
     ]
+
+
+@pytest.mark.parametrize("slow", [True, False])
+def test_wsl_never_launches_twice_after_handoff(monkeypatch, slow):
+    from toxtempassistant_mcp import signin
+
+    monkeypatch.setattr(signin, "is_wsl", lambda: True)
+    monkeypatch.setattr(
+        signin.shutil,
+        "which",
+        lambda name: None if name == "wslview" else "/mnt/c/Windows/explorer.exe",
+    )
+    run = Mock(
+        return_value=Mock(returncode=5),
+        side_effect=TimeoutExpired("explorer", 4) if slow else None,
+    )
+    fallback = Mock()
+    monkeypatch.setattr(signin.subprocess, "run", run)
+    monkeypatch.setattr(signin.webbrowser, "open_new_tab", fallback)
+    signin.launch_browser("http://127.0.0.1:1234/#example")
+    assert run.call_count == 1
+    fallback.assert_not_called()
 
 
 @pytest.mark.parametrize("action", ["connect", "cancel"])

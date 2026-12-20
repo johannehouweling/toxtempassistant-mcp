@@ -36,7 +36,7 @@ def launch_browser(url: str) -> bool:
             if not program:
                 continue
             try:
-                result = subprocess.run(
+                subprocess.run(
                     [program, url],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
@@ -44,12 +44,14 @@ def launch_browser(url: str) -> bool:
                     timeout=4,
                     check=False,
                 )
-            except (OSError, subprocess.TimeoutExpired):
+            except OSError:
+                # The executable never started; another launcher can safely try.
                 continue
-            # Explorer can return 1 even after handing off the link. The page
-            # acknowledgement, not this return code, confirms that it worked.
-            if result.returncode == 0 or (name != "wslview" and result.returncode == 1):
-                return True
+            except subprocess.TimeoutExpired:
+                pass
+            # A slow or non-zero exit can still mean Windows received the URL.
+            # Only the page acknowledgement determines success; don't launch twice.
+            return True
     return webbrowser.open_new_tab(url)
 
 

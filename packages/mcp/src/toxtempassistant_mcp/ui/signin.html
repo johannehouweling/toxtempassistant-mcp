@@ -37,7 +37,7 @@
             <h2 class="fs-xl d-flex gap-3 align-items-center"><span class="step badge-subtle theme-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0">1</span>Copy a personal grant</h2>
             <p>{{storage_help}}</p>
             <p>Sign in on the website. Leave draft access off. Select <strong>Create grant</strong>, then <strong>Copy</strong> and return here.</p>
-            <a class="btn-outline theme-primary btn-lg" target="_blank" rel="noopener noreferrer" href="{{origin}}/account/mcp/?storage={{storage}}">Open Local MCP access <span aria-hidden="true">↗</span></a>
+            <a id="account" class="btn-outline theme-primary btn-lg" target="_blank" rel="noopener noreferrer" href="{{origin}}/account/mcp/?storage={{storage}}">Open Local MCP access <span aria-hidden="true">↗</span></a>
             <div class="small fg-secondary mt-2 site">{{origin}}</div>
           </section>
           <section class="border-top pt-5 mt-5">
@@ -60,6 +60,22 @@
     const key = location.hash.slice(1);
     history.replaceState(null, '', '/');
     const field = byId('grant');
+    const account = byId('account');
+    let opening = false;
+    account.addEventListener('click', event => {
+      // Preserve the browser's own open-in-tab shortcuts and modified clicks.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      if (opening) return;
+      opening = true;
+      setTimeout(() => { opening = false; }, 1200);
+      const width = Math.min(640, screen.availWidth);
+      const height = Math.min(800, screen.availHeight);
+      const left = Math.max(0, window.screenX + window.outerWidth - width - 24);
+      const top = Math.max(0, window.screenY + 32);
+      // With noopener a successful open can also return null. Never open a second tab.
+      window.open(account.href, '_blank', `popup,noopener,noreferrer,resizable,scrollbars,width=${width},height=${height},left=${left},top=${top}`);
+    });
     const deadline = Date.now() + {{remaining}} * 1000;
     let finished = false;
     function finish(title, text) {
