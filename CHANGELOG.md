@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v0.4.1 (2026-12-20)
+
+### Bug Fixes
+
+- **auth**: Wait for browser sign-in instead of requesting chat confirmation
+  ([`31976d3`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/31976d36ddfc814782ea314b4a95a5147c4614ce))
+
+- **signin**: Avoid duplicate WSL launches and open access in a compact window
+  ([`643979d`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/643979d1edc58f75b4399a9753b588d7c15edab7))
+
+
 ## v0.4.0 (2026-12-20)
 
 ### Bug Fixes
