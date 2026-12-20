@@ -2,6 +2,12 @@
 
 [Install the preview and try your first draft](../README.md#install-once) before using your own documents.
 
+## Organise local assays
+
+Choose an investigation (project), a study within it and an assay title before starting. Ask “Show my local drafts grouped by investigation and study” to see existing choices. You can add an assay to an existing study, start a new study in an existing investigation, or create all three together. Names alone do not link records. Local drafts cannot yet be uploaded to an online assay, even if the names match.
+
+Both exports include the investigation and study titles. Check these before sharing. Earlier title-only preview drafts cannot be opened by this version; export them with the earlier version before upgrading.
+
 ## Choose documents
 
 Ask your assistant to open the file picker. Check the names and confirm. If you cancel, nothing is added. To add files from another location, say **“Let me choose another document for Practice.”** You can also ask to select a folder. That includes supported files directly in the folder, not subfolders. Select up to 12 files at a time.

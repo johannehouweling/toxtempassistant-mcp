@@ -12,6 +12,8 @@ Keep the README for researchers. Keep the one-time setup and first example direc
 - Only the researcher selects sources, destinations and review decisions. MCP can open the local review UI but never accept answers. Keep checkout and confirmed sync in the terminal. Never auto-upload. Only changed text, abstention status and concurrency identifiers may sync. The host's own filesystem and shell permissions are outside this boundary.
 - Exported JSON-LD is a preview, not a lossless import or final FAIR profile. Test with synthetic documents only.
 
+- Local ISA: each local snapshot embeds three named UUID identities under `isa`. Managed `init` and `start_draft` reuse explicit study IDs or investigation IDs from the local library. Folder `init` needs both new parent titles. Checkout remains server-owned. Never infer online destinations from names. For future reconciliation, rank suggestions within each confirmed parent only, require explicit selection even for exact names, and keep online IDs separate from local identities.
+
 ## Questionnaire history
 
 - Questionnaire labels (`v1`, `v2`) are separate from package SemVer. Bundled v1 is the [v3.67.1 snapshot](https://github.com/johannehouweling/ToxTempAssistant/blob/v3.67.1/myocyte/ToxTemp_v1.json) of the digital transcription of Krebs et al. (2019). Do not silently change historical wording, remap answer IDs or regenerate old drafts against a new template.

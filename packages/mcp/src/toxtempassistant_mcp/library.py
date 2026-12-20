@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from toxtempassistant_core import export, load
+from toxtempassistant_core import export, initialize, load
+from toxtempassistant_core.draft import local_title
 from toxtempassistant_core.problems import Problem
 
 
@@ -88,6 +89,7 @@ def summary(root: Path) -> dict:
     return {
         "draft_id": root.name,
         "title": state["title"],
+        "isa": state.get("isa"),
         "connected": state["remote"] is not None,
         "answered": len(filled.union(state["answers"])),
         "total": len(state["questions"]),
@@ -113,3 +115,52 @@ def drafts(*, warnings: list[dict] | None = None) -> list[dict]:
                     }
                 )
     return results
+
+
+def create_local(
+    title: str, investigation: str, study: str, investigation_id: str, study_id: str
+) -> Path:
+    """New names create parents. Reuse only an explicitly selected local identity."""
+    title = local_title(title)
+    if (
+        study_id
+        and (study or investigation or investigation_id)
+        or not study_id
+        and (not study.strip() or bool(investigation.strip()) == bool(investigation_id))
+    ):
+        raise Problem(
+            "missing_isa",
+            "A local assay needs one investigation and one study.",
+            "Call list_drafts. Ask which study_id to reuse, or supply a new study title with either investigation_id or a new investigation title. Never invent parents.",
+            user=True,
+        )
+    if study_id or investigation_id:
+        level = "study" if study_id else "investigation"
+        for item in drafts():
+            isa = item["isa"]
+            if not isa or isa[level]["id"] != (study_id or investigation_id):
+                continue
+            investigation = isa["investigation"]["title"]
+            investigation_id = isa["investigation"]["id"]
+            if study_id:
+                study = isa["study"]["title"]
+            break
+        else:
+            raise Problem(
+                "unknown_parent",
+                "No such local investigation or study.",
+                "Refresh list_drafts and use the exact local ID from isa. Do not substitute an online ID or match by name.",
+            )
+    investigation = local_title(investigation)
+    study = local_title(study)
+    root = allocate()
+    initialize(
+        root,
+        title,
+        [],
+        investigation=investigation,
+        study=study,
+        investigation_id=investigation_id,
+        study_id=study_id,
+    )
+    return root

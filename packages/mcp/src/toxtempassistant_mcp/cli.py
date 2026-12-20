@@ -8,6 +8,7 @@ from pathlib import Path
 
 from toxtempassistant_core import initialize, review
 from toxtempassistant_core.draft import add_sources
+from toxtempassistant_core.problems import Problem
 
 
 def main() -> None:
@@ -27,6 +28,14 @@ def main() -> None:
     init = commands.add_parser("init")
     init.add_argument("title")
     init.add_argument("sources", nargs="*")
+    init.add_argument("--investigation", default="", help="New investigation title")
+    init.add_argument("--study", default="", help="New study title")
+    init.add_argument(
+        "--investigation-id", default="", help="Existing local investigation ID"
+    )
+    init.add_argument(
+        "--study-id", default="", help="Existing local study ID (includes investigation)"
+    )
     commands.add_parser("serve")
     commands.add_parser("review")
     commands.add_parser("sync").add_argument("origin")
@@ -37,7 +46,7 @@ def main() -> None:
     checkout_parser.add_argument("assay", type=int)
     checkout_parser.add_argument("sources", nargs="*")
     args = parser.parse_args()
-    from .library import allocate, drafts, export_to, resolve
+    from .library import allocate, create_local, drafts, export_to, resolve
 
     if args.action == "config":
         executable = sys.executable
@@ -65,6 +74,7 @@ def main() -> None:
                 item["answered"],
                 "/",
                 item["total"],
+                json.dumps(item["isa"]),
             )
         return
     if args.action in (None, "serve"):
@@ -93,18 +103,46 @@ def main() -> None:
         else:
             print(export_to(directory, args.directory))
         return
+    if args.action == "init":
+        if args.draft:
+            parser.error("init creates a new draft; omit --draft")
+        try:
+            if args.folder:
+                if args.investigation_id or args.study_id:
+                    parser.error(
+                        "Use --investigation and --study for a standalone folder"
+                    )
+                initialize(
+                    args.folder.resolve(),
+                    args.title,
+                    args.sources,
+                    investigation=args.investigation,
+                    study=args.study,
+                )
+                return
+            root = create_local(
+                args.title,
+                args.investigation,
+                args.study,
+                args.investigation_id,
+                args.study_id,
+            )
+        except Problem as error:
+            parser.error(
+                f"{error.message} Use --investigation and --study, --investigation-id and --study, or --study-id. See drafts for local IDs."
+            )
+        print("Draft ID:", root.name)
+        add_sources(root, [Path(name) for name in args.sources])
+        return
     if args.folder:
         root = args.folder.resolve()
     elif args.draft and args.action in ("review", "sync"):
         root = resolve(args.draft)
-    elif not args.draft and args.action in ("checkout", "init"):
-        root = allocate()
-        if args.action == "checkout":
-            from .connected import checkout
+    elif not args.draft and args.action == "checkout":
+        from .connected import checkout
 
-            checkout(root, args.origin, args.assay, [])
-        else:
-            initialize(root, args.title, [])
+        root = allocate()
+        checkout(root, args.origin, args.assay, [])
         print("Draft ID:", root.name)
         add_sources(root, [Path(name) for name in args.sources])
         return
@@ -120,8 +158,6 @@ def main() -> None:
         from .connected import checkout as pull
 
         pull(root, args.origin, args.assay, args.sources)
-    elif args.action == "init":
-        initialize(root, args.title, args.sources)
 
 
 if __name__ == "__main__":

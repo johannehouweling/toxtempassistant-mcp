@@ -6,7 +6,6 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from toxtempassistant_core import (
     export,
-    initialize,
     load,
     registered,
     report,
@@ -18,7 +17,7 @@ from toxtempassistant_core.draft import check_sources as source_status
 from toxtempassistant_core.draft import remove_source as forget
 from toxtempassistant_core.problems import Problem
 
-from .library import allocate, drafts, export_to, resolve, summary
+from .library import create_local, drafts, export_to, resolve, summary
 from .online import register_online
 from .picker import pick
 from .recovery import DesktopServer
@@ -35,7 +34,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         instructions=(
             "Use get_template for the configured draft."
             if fixed
-            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. For local work use list_drafts or start_draft and pass draft_id. "
+            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. Before start_draft call list_drafts. Ask for the investigation, study and assay if missing. Reuse selected local parents by ID, never guess or invent them. Pass draft_id for edits. "
             "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
@@ -70,17 +69,15 @@ def create_server(root: Path | None = None) -> FastMCP:
             }
 
         @server.tool()
-        def start_draft(title: str) -> dict:
-            """Create a local draft. Use the returned draft_id for all subsequent calls."""
-            if not title.strip() or len(title) > 255:
-                raise Problem(
-                    "invalid_title",
-                    "The title is blank or too long.",
-                    "Ask for a non-blank title of at most 255 characters, then call start_draft once.",
-                    user=True,
-                )
-            folder = allocate()
-            initialize(folder, title.strip(), [])
+        def start_draft(
+            title: str,
+            investigation: str = "",
+            study: str = "",
+            investigation_id: str = "",
+            study_id: str = "",
+        ) -> dict:
+            """Create one local assay. Supply study_id alone with title to reuse a study, or study plus investigation_id for a new study, or study and investigation titles for two new parents. Get IDs from list_drafts."""
+            folder = create_local(title, investigation, study, investigation_id, study_id)
             return summary(folder)
 
         @server.tool()
@@ -153,6 +150,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         questions = state["questions"]
         if not section:
             return {
+                "isa": state.get("isa"),
                 "sections": {q["section"]: q["heading"] for q in questions},
                 "sources": list(state["sources"]),
                 "workflow": (

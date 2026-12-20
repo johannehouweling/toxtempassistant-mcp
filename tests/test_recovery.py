@@ -43,8 +43,28 @@ def test_every_tool_has_recovery_over_stdio(tmp_path):
             assert (
                 "name" in (await failure("read_source", {}, "invalid_arguments"))["next"]
             )
-            response = await session.call_tool("start_draft", {"title": "Example"})
-            draft = json.loads(response.content[0].text)["draft_id"]
+            await failure("start_draft", {"title": "Example"}, "missing_isa")
+            await failure(
+                "start_draft",
+                {"title": "Example", "study_id": "missing"},
+                "unknown_parent",
+            )
+            response = await session.call_tool(
+                "start_draft", {"title": "Example", "investigation": "I", "study": "S"}
+            )
+            created = json.loads(response.content[0].text)
+            await failure(
+                "start_draft",
+                {
+                    "title": "Conflict",
+                    "study_id": created["isa"]["study"]["id"],
+                    "investigation": "Other",
+                },
+                "missing_isa",
+            )
+            listing = await session.call_tool("list_drafts", {})
+            assert json.loads(listing.content[0].text)["drafts"] == [created]
+            draft = created["draft_id"]
             args = {"draft_id": draft}
             await failure(
                 "get_template", {**args, "section": "unknown"}, "unknown_section"

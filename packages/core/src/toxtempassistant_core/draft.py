@@ -10,6 +10,7 @@ import unicodedata
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
+from uuid import uuid4
 
 from .problems import Problem
 
@@ -184,10 +185,81 @@ def normalize(text: str) -> str:
     return " ".join(re.sub(r"(?<=\w)-\r?\n(?=\w)", "", text).split())
 
 
+def local_title(title: str) -> str:
+    if not title.strip() or len(title) > 255:
+        raise Problem(
+            "invalid_title",
+            "A title is blank or too long.",
+            "Ask for non-blank investigation, study and assay titles of at most 255 characters.",
+            user=True,
+        )
+    return title.strip()
+
+
+def local_isa(
+    title: str,
+    investigation: str,
+    study: str,
+    *,
+    investigation_id: str = "",
+    study_id: str = "",
+) -> dict:
+    """Local identities are independent of titles, paths and website database IDs."""
+    return {
+        "assay": {"id": uuid4().hex, "title": local_title(title)},
+        "investigation": {
+            "id": investigation_id or uuid4().hex,
+            "title": local_title(investigation),
+        },
+        "study": {"id": study_id or uuid4().hex, "title": local_title(study)},
+    }
+
+
+def valid_isa(state: dict) -> bool:
+    isa = state.get("isa")
+    if not isinstance(isa, dict):
+        return False
+    for level in ("investigation", "study", "assay"):
+        item = isa.get(level)
+        if not isinstance(item, dict) or set(item) != {"id", "title"}:
+            return False
+        title = item["title"]
+        if not isinstance(title, str) or not title.strip() or len(title) > 255:
+            return False
+        if not isinstance(item["id"], str) or not re.fullmatch(
+            r"[a-f0-9]{32}", item["id"]
+        ):
+            return False
+    return (
+        isa["assay"]["title"] == state["title"]
+        and len({isa[k]["id"] for k in ("investigation", "study", "assay")}) == 3
+    )
+
+
 def initialize(
-    root: Path, title: str, names: list[str], remote: dict | None = None
+    root: Path,
+    title: str,
+    names: list[str],
+    remote: dict | None = None,
+    *,
+    investigation: str = "",
+    study: str = "",
+    investigation_id: str = "",
+    study_id: str = "",
 ) -> None:
     """Bind this folder to one snapshot. Never silently connect an existing draft."""
+    isa = None
+    if remote is None:
+        isa = local_isa(
+            title,
+            investigation,
+            study,
+            investigation_id=investigation_id,
+            study_id=study_id,
+        )
+        title = isa["assay"]["title"]
+        if not valid_isa({"title": title, "isa": isa}):
+            raise ValueError("Invalid local ISA identifiers")
     root.mkdir(parents=True, exist_ok=True)
     if "toxtemp.md" in names or any(
         (root / name).exists() for name in ("toxtemp.jsonld", "toxtemp.md")
@@ -199,6 +271,7 @@ def initialize(
         "sources": {name: source(root, name)[0] for name in names},
         "answers": {},
         "remote": remote,
+        "isa": isa,
     }
     fd = os.open(root / ".tta.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w", encoding="utf8") as f:
@@ -213,11 +286,19 @@ def load(root: Path) -> dict:
         not isinstance(state, dict)
         or not all(isinstance(state.get(k), t) for k, t in required.items())
         or "remote" not in state
+        or (state["remote"] is not None and not isinstance(state["remote"], dict))
     ):
         raise Problem(
             "damaged_draft",
             "Required draft data is missing or invalid.",
             "Stop editing. Ask the researcher to restore a known good .tta.json backup.",
+            user=True,
+        )
+    if state["remote"] is None and not valid_isa(state):
+        raise Problem(
+            "invalid_isa",
+            "This local draft lacks a valid investigation, study or assay.",
+            "Stop editing. For a title-only preview draft, export with the earlier version. Otherwise restore a valid backup.",
             user=True,
         )
     return state
@@ -399,6 +480,19 @@ def export(root: Path, state: dict, *, destination: Path | None = None) -> None:
         "name": state["title"],
         "hasPart": parts,
     }
+    if state["remote"] is None:
+        isa = state["isa"]
+        lines[1:1] = [
+            f"Investigation: {isa['investigation']['title']}",
+            f"Study: {isa['study']['title']}",
+        ]
+        node = doc
+        for level in ("assay", "study", "investigation"):
+            if level != "assay":
+                parent = {"@type": "CreativeWork", "name": isa[level]["title"]}
+                node["isPartOf"] = parent
+                node = parent
+            node["identifier"] = isa[level]["id"]
     output = destination or root
     write(output / "toxtemp.jsonld", json.dumps(doc, indent=2, ensure_ascii=False))
     write(output / "toxtemp.md", "\n\n".join(lines))

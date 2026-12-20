@@ -40,7 +40,9 @@ Save a plain text file named `notes.txt` anywhere on your computer with this one
 
 Then ask your AI assistant:
 
-> Start a local ToxTemp called Practice. Let me choose my note. Answer only question 1.1 with an exact quote from the note, then open the review window.
+> Create a local investigation called Training, a study called Pilot and an assay called Practice. Let me choose my note. Answer only question 1.1 with an exact quote from the note, then open the review window.
+
+Each local ToxTemp describes one **assay** in a **study** within an **investigation**. To reuse the same study, say “Create another local assay called Practice 2 in the same study as Practice.” This does not create or change anything online.
 
 Select `notes.txt` and confirm. In the review window, look for **Example record for review** and compare it with the quote. Choose **Accept locally**, **Reject proposal** or **Skip**. Close the window, then ask:
 
