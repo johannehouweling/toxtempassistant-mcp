@@ -88,3 +88,10 @@ def test_stop_changed_or_uncertain_writes(review, reason):
     assert post.call_count == int(reason in ("conflict", "unknown"))
     assert queue.done.cancelled() or isinstance(queue.done.exception(), Problem)
     assert not load(queue.folder)["remote"]["answers"]
+
+
+def test_reject_only_the_displayed_local_proposal(review):
+    queue, post = review
+    queue.reject(1)
+    assert "1" not in load(queue.folder)["answers"]
+    assert not post.called and queue.status["pending_review"] == 11

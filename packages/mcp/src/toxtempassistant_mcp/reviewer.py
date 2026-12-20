@@ -159,6 +159,7 @@ def show_review(
             if (
                 finished.is_set()
                 or (decision and decision.done())
+                or (queue and queue.done.done())
                 or time.monotonic() >= deadline
             ):
                 self.reply(410)
@@ -178,9 +179,12 @@ def show_review(
                     return
                 question, answer = proposals[index]
                 if queue:
-                    if action not in ("accept", "skip"):
-                        self.reply(400)
-                        return
+                    if action == "reject":
+                        try:
+                            queue.reject(index)
+                        except (ValueError, OSError):
+                            self.reply(409)
+                            return
                     queue.decide(
                         [index] if action == "accept" else [], index + 1 == len(proposals)
                     )

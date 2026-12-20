@@ -10,6 +10,7 @@ from time import monotonic
 from uuid import uuid4
 
 from toxtempassistant_core import load, verify, write
+from toxtempassistant_core.draft import decide
 from toxtempassistant_core.problems import Problem
 
 from .connected import payload
@@ -44,8 +45,9 @@ class ReviewQueue:
         self.saved = 0
         self.closed = False
         self.status = context.sync_status
+        self.status.pop("error", None)
         self.status.update(
-            state="reviewing", pending_review=len(self.keys), pending_sync=0
+            state="reviewing", pending_review=len(self.keys), pending_sync=0, synced=0
         )
 
     def stop(self) -> None:
@@ -54,6 +56,14 @@ class ReviewQueue:
             if self.timer:
                 self.timer.cancel()
             self.done.cancel()
+
+    def reject(self, index: int) -> None:
+        with self.lock:
+            if self.closed or self.done.done():
+                raise ValueError("Review closed")
+            key = self.keys[index]
+            decide(self.folder, key, self.proposals[key], "reject")
+            self.status["pending_review"] -= 1
 
     def schedule(self, delay: float) -> None:
         if self.timer:

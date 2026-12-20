@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from toxtempassistant_core import load, verify
+from toxtempassistant_core import load
 from toxtempassistant_core.matching import similarity
 from toxtempassistant_core.problems import Problem
 
@@ -409,8 +409,6 @@ class Authoring:
         body = payload(state)
         if not body["changes"]:
             return {"saved": 0, "next": "No changed proposals to send."}
-        for key in body["changes"]:
-            verify(folder, state, state["answers"][key])
         remote = state["remote"]
         comparison = []
         for question in state["questions"]:

@@ -45,7 +45,7 @@
           <h2 class="fs-xl mt-4 mb-3" id="question" tabindex="-1"></h2>
           <div id="comparison"></div>
           <details id="payload" class="border rounded-3 p-4 mt-4" hidden>
-            <summary class="fw-semibold">Exact data to send</summary>
+            <summary class="fw-semibold">Proposed content (session and batch IDs added on sync)</summary>
             <pre id="data" class="small font-monospace mt-3 mb-0"></pre>
           </details>
           <p id="notice" class="small fg-secondary mt-4 mb-0">Decisions are saved immediately on this computer. Rejecting removes the answer. Skipping leaves it unchanged.</p>
@@ -138,7 +138,7 @@
       el('skip').hidden = el('reject').hidden = true;
       el('accept').textContent = item.sync ? 'Approve and save' : item.title;
       if (item.sync) {
-        el('skip').hidden = false;
+        el('skip').hidden = el('reject').hidden = false;
         el('tracking').hidden = false;
         el('position').textContent = `Answer ${item.index + 1} of ${item.total} · ${item.sync.synced || 0} saved · ${item.sync.pending_sync} queued`;
         el('progress').max = item.total;
@@ -146,7 +146,7 @@
       }
       el('close').textContent = item.sync ? 'End review' : 'Cancel';
       el('notice').className = 'alert theme-info mt-4 mb-0';
-      el('notice').textContent = discard ? 'This cannot be undone. Original documents and website records will not change.' : item.comparison ? 'Approved answers save automatically as drafts. Ending review does not undo approvals. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
+      el('notice').textContent = discard ? 'This cannot be undone. Original documents and website records will not change.' : item.comparison ? 'Approved answers save automatically as drafts. Reject removes the local proposal only. Skip keeps it for later. Ending review does not undo approvals. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
     }
 
     function finish(message, color) {
