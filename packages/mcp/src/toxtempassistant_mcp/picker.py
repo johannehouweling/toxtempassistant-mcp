@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from toxtempassistant_core.problems import Problem
+
 
 def pick(mode: str, title: str) -> list[Path]:
     try:
@@ -16,10 +18,19 @@ def pick(mode: str, title: str) -> list[Path]:
             check=True,
         )
     except subprocess.TimeoutExpired as error:
-        raise ValueError("Selection timed out; please try again") from error
+        raise Problem(
+            "picker_timeout",
+            "The picker closed after five minutes. No selection was applied.",
+            "Wait for the researcher to request another attempt; do not open a second dialog automatically.",
+            user=True,
+        ) from error
     except subprocess.CalledProcessError as error:
-        raise ValueError(
-            "Desktop picker unavailable. Use --draft ID add FILE or --draft ID export DIRECTORY in a terminal."
+        action = "export DIRECTORY" if mode == "export" else "add FILE"
+        raise Problem(
+            "picker_unavailable",
+            "The local picker could not run. The desktop or Python Tk support may be unavailable.",
+            f"Ask the researcher to run toxtempassistant-mcp --draft ID {action} in a terminal with the current draft ID. Do not supply paths through MCP.",
+            user=True,
         ) from error
     return [Path(p) for p in json.loads(result.stdout)]
 

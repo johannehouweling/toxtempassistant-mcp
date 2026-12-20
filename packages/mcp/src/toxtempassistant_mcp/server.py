@@ -16,9 +16,11 @@ from toxtempassistant_core import (
 from toxtempassistant_core.draft import add_sources
 from toxtempassistant_core.draft import check_sources as source_status
 from toxtempassistant_core.draft import remove_source as forget
+from toxtempassistant_core.problems import Problem
 
 from .library import allocate, drafts, export_to, resolve, summary
 from .picker import pick
+from .recovery import DesktopServer
 from .reviewer import open_review
 
 
@@ -27,7 +29,7 @@ def create_server(root: Path | None = None) -> FastMCP:
     fixed = root
     if fixed is not None:
         load(fixed)
-    server = FastMCP(
+    server = DesktopServer(
         "ToxTempAssistant",
         instructions=(
             "Use get_template for the configured draft."
@@ -38,10 +40,16 @@ def create_server(root: Path | None = None) -> FastMCP:
         ),
     )
 
+    server.managed = fixed is None
+
     def target(draft_id: str) -> Path:
         if fixed is not None:
             if draft_id:
-                raise ValueError("This server is restricted to one folder")
+                raise Problem(
+                    "fixed_folder",
+                    "This server is restricted to one folder.",
+                    "Omit draft_id. To use a different draft, ask the researcher to switch configurations.",
+                )
             return fixed
         return resolve(draft_id)
 
@@ -50,13 +58,19 @@ def create_server(root: Path | None = None) -> FastMCP:
         @server.tool()
         def list_drafts() -> dict:
             """Find local drafts and their progress without opening any documents."""
-            return {"drafts": drafts()}
+            warnings: list[dict] = []
+            return {"drafts": drafts(warnings=warnings), "warnings": warnings}
 
         @server.tool()
         def start_draft(title: str) -> dict:
             """Create a local draft. Use the returned draft_id for all subsequent calls."""
             if not title.strip() or len(title) > 255:
-                raise ValueError("Provide a title of 1 to 255 characters")
+                raise Problem(
+                    "invalid_title",
+                    "The title is blank or too long.",
+                    "Ask for a non-blank title of at most 255 characters, then call start_draft once.",
+                    user=True,
+                )
             folder = allocate()
             initialize(folder, title.strip(), [])
             return summary(folder)
@@ -73,13 +87,34 @@ def create_server(root: Path | None = None) -> FastMCP:
             directory = resolve(draft_id)
             paths = pick("folder" if folder else "files", load(directory)["title"])
             if not paths:
-                return {"cancelled": True, "added": []}
-            return {"cancelled": False, "added": add_sources(directory, paths)}
+                return {
+                    "cancelled": True,
+                    "added": [],
+                    "next": "No files selected. Stop and wait for the researcher; do not reopen the picker automatically.",
+                }
+            added = add_sources(directory, paths)
+            return {
+                "cancelled": False,
+                "added": added,
+                "next": "Use read_source with an added name."
+                if added
+                else "Already registered. Call check_sources for current names and file status.",
+            }
 
         @server.tool()
         def check_sources(draft_id: str) -> dict:
             """List each source alias and whether the original is available or changed."""
-            return {"sources": source_status(resolve(draft_id))}
+            sources = source_status(resolve(draft_id))
+            return {
+                "sources": sources,
+                "next": (
+                    "Ask the researcher to select_sources before reading."
+                    if not sources
+                    else "Ask the researcher to restore missing or changed originals before citing them."
+                    if any(s != "available" for s in sources.values())
+                    else "Use read_source with one exact source name."
+                ),
+            }
 
         @server.tool()
         def remove_source(draft_id: str, name: str) -> dict:
@@ -92,7 +127,11 @@ def create_server(root: Path | None = None) -> FastMCP:
             """Open local review for a person. Wait for them to finish before editing or exporting."""
             directory = resolve(draft_id)
             if not load(directory)["answers"]:
-                return {"opened": False, "reason": "No local proposals yet"}
+                raise Problem(
+                    "nothing_to_review",
+                    "There are no local proposals to review.",
+                    "Call check_draft and save supported proposals with save_answer first. For existing online answers use web review.",
+                )
             open_review(directory)
             return {
                 "opened": True,
@@ -114,6 +153,12 @@ def create_server(root: Path | None = None) -> FastMCP:
                     "Check then export locally."
                 ),
             }
+        if not any(q["section"] == section for q in questions):
+            raise Problem(
+                "unknown_section",
+                "This section ID is not in the draft.",
+                "Call get_template without section, then retry with an exact key from sections.",
+            )
         existing = (state["remote"] or {}).get("answers", {})
         return {
             "questions": [
@@ -127,9 +172,26 @@ def create_server(root: Path | None = None) -> FastMCP:
     def read_source(name: str, offset: int = 0, draft_id: str = "") -> dict:
         """Read up to 4000 characters of a registered document."""
         if offset < 0:
-            raise ValueError("Invalid offset")
+            raise Problem(
+                "invalid_offset",
+                "The offset cannot be negative.",
+                "Start read_source at offset 0 and use next for subsequent chunks.",
+            )
         root = target(draft_id)
         text = registered(root, load(root), name)
+        if not text.strip():
+            raise Problem(
+                "empty_document",
+                "No readable text was extracted.",
+                "Ask the researcher for a text-based or OCR-processed document. Do not infer answers from an empty extraction.",
+                user=True,
+            )
+        if offset >= len(text):
+            raise Problem(
+                "invalid_offset",
+                f"Offset is beyond the last character ({len(text) - 1}).",
+                "Stop reading if next was null. Otherwise use the previous next value or restart at offset 0.",
+            )
         end = offset + 4000
         return {"text": text[offset:end], "next": end if end < len(text) else None}
 
@@ -146,10 +208,19 @@ def create_server(root: Path | None = None) -> FastMCP:
         root = target(draft_id)
         state = load(root)
         if question not in {q["id"] for q in state["questions"]}:
-            raise ValueError("Unknown question")
+            raise Problem(
+                "unknown_question",
+                "Question ID not found in this draft.",
+                "Call get_template for the relevant section and copy its exact question id; connected IDs can differ from printed numbers.",
+            )
         old = (state["remote"] or {}).get("answers", {}).get(question, {})
         if old.get("accepted") or state["answers"].get(question, {}).get("reviewed"):
-            raise ValueError("Reviewed answer is protected")
+            raise Problem(
+                "protected_answer",
+                "This reviewed answer is protected.",
+                "Skip this question. Only the researcher may revise the decision in local or web review; do not retry save_answer.",
+                user=True,
+            )
         status = "not_in_sources" if abstain else "draft"
         answer = {"status": status, "text": text, "source": source, "quote": quote}
         verify(root, state, answer)
@@ -167,10 +238,19 @@ def create_server(root: Path | None = None) -> FastMCP:
     def export_draft(draft_id: str = "", choose_destination: bool = False) -> dict:
         """Export Markdown and JSON-LD. Offer a destination picker to the researcher."""
         root = target(draft_id)
-        if choose_destination and fixed is None:
+        if choose_destination and fixed is not None:
+            raise Problem(
+                "fixed_destination",
+                "This configuration only exports to its own folder.",
+                "Omit choose_destination, then ask the researcher to copy the two exports if needed.",
+            )
+        if choose_destination:
             paths = pick("export", load(root)["title"])
             if not paths:
-                return {"cancelled": True}
+                return {
+                    "cancelled": True,
+                    "next": "Nothing exported. Wait for the researcher to request another export.",
+                }
             output = export_to(root, paths[0])
         else:
             export(root, load(root))

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from toxtempassistant_core import load
 from toxtempassistant_core.draft import decide
+from toxtempassistant_core.problems import Problem
 
 
 def open_review(folder: Path) -> None:
@@ -21,7 +22,12 @@ def open_review(folder: Path) -> None:
     except subprocess.TimeoutExpired:
         return
     if code:
-        raise ValueError("Window unavailable. Use --draft ID review in a terminal.")
+        raise Problem(
+            "review_unavailable",
+            "The local review window could not start.",
+            "Ask the researcher to run toxtempassistant-mcp --draft ID review in a terminal with the current draft ID. Do not make review decisions yourself.",
+            user=True,
+        )
 
 
 def review_window(folder: Path) -> None:

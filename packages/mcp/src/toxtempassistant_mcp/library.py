@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from toxtempassistant_core import export, load
+from toxtempassistant_core.problems import Problem
 
 
 def library() -> Path:
@@ -23,7 +24,12 @@ def library() -> Path:
             / "toxtempassistant"
         )
     if not home.is_absolute():
-        raise ValueError("Choose an absolute application data directory")
+        raise Problem(
+            "invalid_library",
+            "TOXTEMPASSISTANT_HOME is not absolute.",
+            "Ask the researcher to set an absolute library path or remove the override and restart MCP.",
+            user=True,
+        )
     drafts = home / "drafts"
     drafts.mkdir(mode=0o700, parents=True, exist_ok=True)
     return drafts.resolve()
@@ -38,7 +44,12 @@ def allocate() -> Path:
 def export_to(root: Path, directory: Path) -> Path:
     """Never overwrite documents in the user-selected destination."""
     if not directory.is_dir():
-        raise ValueError("Select an existing destination directory")
+        raise Problem(
+            "invalid_destination",
+            "Export destination is no longer available.",
+            "Ask the researcher to choose an existing writable folder.",
+            user=True,
+        )
     output = directory.resolve() / f"ToxTemp-{uuid4().hex[:10]}"
     output.mkdir(mode=0o700)
     export(root, load(root), destination=output)
@@ -47,7 +58,11 @@ def export_to(root: Path, directory: Path) -> Path:
 
 def resolve(draft_id: str) -> Path:
     if not re.fullmatch(r"[a-f0-9]{32}", draft_id):
-        raise ValueError("Use a draft_id from list_drafts or start_draft")
+        raise Problem(
+            "unknown_draft",
+            "Expected a 32-character draft ID, not a path or title.",
+            "Call list_drafts and use the exact draft_id. If empty, ask before creating a draft with start_draft.",
+        )
     root = library() / draft_id
     state = root / ".tta.json"
     if (
@@ -56,7 +71,11 @@ def resolve(draft_id: str) -> Path:
         or state.is_symlink()
         or not state.is_file()
     ):
-        raise ValueError("Unknown draft")
+        raise Problem(
+            "unknown_draft",
+            "The draft is missing or not a regular managed draft.",
+            "Call list_drafts to refresh IDs. If missing, ask the researcher to restore the original draft; do not recreate it automatically.",
+        )
     return root
 
 
@@ -75,11 +94,22 @@ def summary(root: Path) -> dict:
     }
 
 
-def drafts() -> list[dict]:
+def drafts(*, warnings: list[dict] | None = None) -> list[dict]:
     results = []
     for path in sorted(library().iterdir()):
+        if not re.fullmatch(r"[a-f0-9]{32}", path.name):
+            continue
         try:
             results.append(summary(resolve(path.name)))
-        except (ValueError, KeyError, OSError, TypeError):
-            continue  # A damaged or incomplete draft must not hide the rest.
+        except (ValueError, KeyError, OSError, TypeError, AttributeError):
+            if warnings is not None:
+                warnings.append(
+                    {
+                        "draft_id": path.name,
+                        "code": "unreadable_draft",
+                        "message": "One local draft could not be listed.",
+                        "next": "Use open_draft with this ID for details. Do not create a duplicate.",
+                        "requires_user": True,
+                    }
+                )
     return results

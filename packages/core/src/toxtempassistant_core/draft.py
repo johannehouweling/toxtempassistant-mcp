@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 
+from .problems import Problem
+
 
 def template() -> list[dict]:
     """Load the bundled v1 questionnaire, including nested abstract questions."""
@@ -60,12 +62,22 @@ def add_sources(root: Path, paths: list[Path]) -> list[str]:
     added = []
     for selected in paths:
         if selected.is_symlink() or not selected.is_file():
-            raise ValueError("Select regular files, not shortcuts or symbolic links")
+            raise Problem(
+                "invalid_selection",
+                "Selection includes a link or missing file. No sources were added.",
+                "Ask the researcher to select regular files directly.",
+                user=True,
+            )
         path = selected.resolve(strict=True)
         if str(path) in locations.values():
             continue
         if path in (root / "toxtemp.md", root / "toxtemp.jsonld"):
-            raise ValueError("Cannot use this draft's own export as a source")
+            raise Problem(
+                "own_export",
+                "A draft cannot cite its own export. No sources were added.",
+                "Ask for the original supporting documents instead.",
+                user=True,
+            )
         alias = path.name
         count = 1
         while alias in state["sources"]:
@@ -74,8 +86,11 @@ def add_sources(root: Path, paths: list[Path]) -> list[str]:
         try:
             digest, _ = source(path.parent, path.name)
         except Exception as error:
-            raise ValueError(
-                f"Cannot read {alias}. Choose a readable PDF, DOCX, TXT or Markdown document."
+            raise Problem(
+                "unreadable_document",
+                f"Document {paths.index(selected) + 1} could not be opened. No sources were added.",
+                "Ask the researcher to retry with readable, unencrypted PDF, DOCX, UTF-8 TXT or Markdown files.",
+                user=True,
             ) from error
         locations[alias] = str(path)
         state["sources"][alias] = digest
@@ -89,20 +104,38 @@ def remove_source(root: Path, name: str) -> None:
     """Forget an uncited source. The original document is never touched."""
     state = load(root)
     if name not in state["sources"]:
-        raise ValueError("Not a registered source")
+        raise unknown_source()
     if any(a["source"] == name for a in state["answers"].values()):
-        raise ValueError("Cannot remove a cited source")
+        raise Problem(
+            "source_in_use",
+            "Cannot remove a cited source.",
+            "Keep it attached. Ask the researcher to review the citing proposals before removal.",
+            user=True,
+        )
     del state["sources"][name]
     state.get("source_paths", {}).pop(name, None)
     write(root / ".tta.json", json.dumps(state))
 
 
+def unknown_source() -> Problem:
+    return Problem(
+        "unknown_source",
+        "Not a registered source in this draft.",
+        "Call get_template without section and use an exact name from sources, not a path. If empty, ask the researcher to add documents.",
+    )
+
+
 def source_path(root: Path, state: dict, name: str) -> Path:
     if name not in state["sources"] or Path(name).name != name:
-        raise ValueError("Not a registered source")
+        raise unknown_source()
     path = Path(state.get("source_paths", {}).get(name, root / name))
     if path.is_symlink() or path.resolve() != path or not path.is_file():
-        raise ValueError("Source unavailable; check the original document")
+        raise Problem(
+            "source_unavailable",
+            "The original source is missing or has become a link.",
+            "Ask the researcher to restore the original file at its original location, then retry read_source.",
+            user=True,
+        )
     return path
 
 
@@ -174,7 +207,20 @@ def initialize(
 
 def load(root: Path) -> dict:
     """Read one initialized directory."""
-    return json.loads((root / ".tta.json").read_text(encoding="utf8"))
+    state = json.loads((root / ".tta.json").read_text(encoding="utf8"))
+    required = {"questions": list, "answers": dict, "sources": dict, "title": str}
+    if (
+        not isinstance(state, dict)
+        or not all(isinstance(state.get(k), t) for k, t in required.items())
+        or "remote" not in state
+    ):
+        raise Problem(
+            "damaged_draft",
+            "Required draft data is missing or invalid.",
+            "Stop editing. Ask the researcher to restore a known good .tta.json backup.",
+            user=True,
+        )
+    return state
 
 
 def registered(root: Path, state: dict, name: str) -> str:
@@ -183,9 +229,19 @@ def registered(root: Path, state: dict, name: str) -> str:
         path = source_path(root, state, name)
         raw = path.read_bytes()
     except (OSError, RuntimeError) as error:
-        raise ValueError("Source unavailable") from error
+        raise Problem(
+            "source_unavailable",
+            "The registered document is inaccessible.",
+            "Ask the researcher to check file access or reconnect the drive before retrying.",
+            user=True,
+        ) from error
     if hashlib.sha256(raw).hexdigest() != state["sources"][name]:
-        raise ValueError("Source changed since registration")
+        raise Problem(
+            "source_changed",
+            "Source changed since registration; existing evidence cannot be verified.",
+            "Ask the researcher to restore the registered version or start a separate draft for the revision. Do not reuse old quotes.",
+            user=True,
+        )
     return extract(path.suffix.lower(), raw)
 
 
@@ -193,25 +249,52 @@ def verify(root: Path, state: dict, answer: dict) -> None:
     """Require either explicit abstention or a matching local quotation."""
     if answer["status"] == "not_in_sources":
         if any(answer[k] for k in ("text", "source", "quote")):
-            raise ValueError("Abstentions must have empty text and evidence")
+            raise Problem(
+                "invalid_abstention",
+                "An abstention cannot contain answer text or evidence.",
+                "For abstain=true omit text, source and quote. Otherwise set abstain=false and supply all three.",
+            )
         return
+    if not answer["text"].strip():
+        raise Problem(
+            "missing_text",
+            "A draft answer needs non-empty text.",
+            "Supply text with a supporting quote, or abstain only if the sources do not contain an answer.",
+        )
+    if not answer["source"]:
+        raise Problem(
+            "missing_source",
+            "No evidence source supplied.",
+            "Call get_template without section, choose a registered source, then use read_source to obtain the exact quote.",
+        )
     quote = normalize(answer["quote"])
-    if (
-        not answer["text"].strip()
-        or len(quote) < 20
-        or quote not in normalize(registered(root, state, answer["source"]))
-    ):
-        raise ValueError("Supply text and a matching quote of at least 20 characters")
+    if len(quote) < 20:
+        raise Problem(
+            "quote_too_short",
+            f"The normalized quote is {len(quote)} characters; at least 20 are required.",
+            "Use read_source to copy a longer verbatim passage including surrounding words.",
+        )
+    if quote not in normalize(registered(root, state, answer["source"])):
+        raise Problem(
+            "quote_not_found",
+            "The quote was not found in the selected document.",
+            "Check the source alias and use read_source to copy one contiguous passage exactly. Do not paraphrase or invent a quote.",
+        )
 
 
 def report(root: Path, state: dict) -> dict:
     """Separate missing answers from locally unverifiable and invalid ones."""
-    invalid = []
+    findings = {}
     for key, answer in state["answers"].items():
         try:
             verify(root, state, answer)
-        except (ValueError, OSError):
-            invalid.append(key)
+        except Problem as exc:
+            findings[key] = {
+                "code": exc.code,
+                "message": exc.message,
+                "next": exc.next_step,
+                "requires_user": exc.user,
+            }
     existing = (state["remote"] or {}).get("answers", {})
     unverified = [
         k
@@ -223,7 +306,12 @@ def report(root: Path, state: dict) -> dict:
         for q in state["questions"]
         if q["id"] not in state["answers"] and q["id"] not in unverified
     ]
-    return {"missing": missing, "invalid": invalid, "unverified": unverified}
+    return {
+        "missing": missing,
+        "invalid": list(findings),
+        "findings": findings,
+        "unverified": unverified,
+    }
 
 
 def decide(root: Path, key: str, shown: dict, decision: str) -> None:
@@ -264,8 +352,13 @@ def export(root: Path, state: dict, *, destination: Path | None = None) -> None:
     parts = []
     lines = ["# " + state["title"]]
     existing = (state["remote"] or {}).get("answers", {})
-    if report(root, state)["invalid"]:
-        raise ValueError("Resolve invalid evidence before exporting")
+    invalid = report(root, state)["invalid"]
+    if invalid:
+        raise Problem(
+            "invalid_evidence",
+            f"Export blocked: {len(invalid)} answer(s) failed evidence checks.",
+            "Call check_draft to identify affected questions. Resolve each evidence problem before exporting again.",
+        )
     for q in state["questions"]:
         key = q["id"]
         part = {"@type": "Question", "identifier": key, "text": q["text"]}

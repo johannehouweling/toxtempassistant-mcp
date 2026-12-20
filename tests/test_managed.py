@@ -67,7 +67,8 @@ def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
     other = call("start_draft", title="Two")["draft_id"]
     result = call("select_sources", draft_id=draft)
     assert result["added"] == ["note.txt", "note (2).txt"]
-    assert call("select_sources", draft_id=draft)["cancelled"]
+    cancelled = call("select_sources", draft_id=draft)
+    assert cancelled["cancelled"] and "do not reopen" in cancelled["next"]
     assert not call("select_sources", draft_id=draft)["added"]
     assert (
         call("read_source", draft_id=draft, name="note (2).txt")["text"] == b.read_text()
@@ -93,6 +94,10 @@ def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
     a.write_text("different text")
     assert call("check_sources", draft_id=draft)["sources"] == {"note.txt": "changed"}
     assert call("check_draft", draft_id=draft)["invalid"] == ["1.1"]
+    finding = call("check_draft", draft_id=draft)["findings"]["1.1"]
+    assert finding["code"] == "source_changed" and finding["requires_user"]
+    with pytest.raises(Exception, match="invalid_evidence"):
+        call("export_draft", draft_id=draft)
     a.unlink()
     assert call("check_sources", draft_id=draft)["sources"] == {"note.txt": "unavailable"}
 
