@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.2 (2026-12-20)
+
+### Bug Fixes
+
+- **auth**: Verify pending sign-in on context checks and default to stable tool discovery
+  ([`189f096`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/189f096db1008889fb949de6e24ffcdbbe0beec8))
+
+
 ## v1.0.1 (2026-12-20)
 
 ### Bug Fixes
