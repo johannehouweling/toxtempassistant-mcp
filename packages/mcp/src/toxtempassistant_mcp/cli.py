@@ -2,7 +2,7 @@
 
 import argparse
 import json
-import shutil
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -40,12 +40,18 @@ def main() -> None:
     from .library import allocate, drafts, export_to, resolve
 
     if args.action == "config":
-        executable = shutil.which("toxtempassistant-mcp")
-        if not executable:
-            parser.error("Run config from the installed environment")
+        executable = sys.executable
         print(
             json.dumps(
-                {"mcpServers": {"toxtempassistant": {"command": executable, "args": []}}},
+                {
+                    "mcpServers": {
+                        "toxtempassistant": {
+                            "command": executable,
+                            "args": ["-m", "toxtempassistant_mcp"],
+                            "timeout": 300,
+                        }
+                    }
+                },
                 indent=2,
             )
         )

@@ -18,6 +18,8 @@ You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and 
 
 4. Copy the settings from the first `{` to the last `}` into your AI app’s **MCP settings**, not the chat. In [LM Studio’s MCP editor](https://lmstudio.ai/docs/app/mcp), if you already have other servers, add only the `toxtempassistant` entry inside `mcpServers`. Save and enable the connection.
 
+**Already using Cline?** In MCP settings, set `"timeout": 300` alongside `command` and `args` in the `toxtempassistant` entry, then restart the connection. New settings include this five-minute limit. If another app rejects `timeout`, omit just that field.
+
 Keep the extracted software in place. You can close the terminal now.
 
 ## See my online ToxTemps
@@ -26,7 +28,7 @@ Ask your assistant:
 
 > Connect to my online ToxTempAssistant account and show my ToxTemps, including shared assays. Don’t create any local drafts.
 
-Follow the prompts in the desktop window. Sign in on the website and enter the personal grant **in the desktop window, never in chat**. You can browse your records and ask for a link to edit them on the website. [See the connection steps](docs/connected.md).
+Follow the prompts in the desktop window. Sign in on the website and enter the personal grant **in the desktop window, never in chat**. After clicking **Connect for reading**, tell the assistant **“I’m ready. Check my connection and show my online ToxTemps.”** [See the connection steps](docs/connected.md).
 
 Your local draft list is separate. An empty list on your computer says nothing about your online records.
 

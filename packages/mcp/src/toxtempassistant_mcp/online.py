@@ -2,13 +2,14 @@
 
 import os
 import re
+import time
 
 import httpx
 from mcp.server.fastmcp import FastMCP
 from toxtempassistant_core.problems import Problem
 
 from .connected import api_client, validate_origin
-from .signin import request_grant
+from .signin import SignIn, request_grant
 
 DEFAULT_ORIGIN = "https://toxtempassistant.vhp4safety.nl"
 CONNECT = "Ask whether to call connect_account. Use the local window, never ask for credentials in chat."
@@ -20,9 +21,49 @@ def register_online(server: FastMCP) -> None:
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
     ).rstrip("/")
     grant = ""
+    pending: SignIn | None = None
+
+    def finish_signin() -> dict | None:
+        nonlocal pending, grant
+        if pending is None:
+            return None
+        try:
+            value = pending.result()
+        except Problem:
+            pending = None
+            raise
+        if value is None:
+            return {
+                "connected": False,
+                "pending": True,
+                "requires_user": True,
+                "next": "The sign-in window is open. Ask the researcher to finish there and say when ready. Then call get_connection_status. Do not poll repeatedly or ask for credentials.",
+            }
+        pending = None
+        if not value:
+            return {
+                "connected": False,
+                "cancelled": True,
+                "next": "Stop. Do not reopen the window unless the researcher asks.",
+            }
+        if not re.fullmatch(r"tta_mcp_[A-Za-z0-9_-]{1,120}", value):
+            raise Problem(
+                "invalid_grant", "Not a personal desktop grant.", CONNECT, user=True
+            )
+        grant = value
+        return None
 
     def fetch(path: str) -> dict:
         nonlocal grant
+        if pending is not None:
+            result = finish_signin()
+            if result:
+                raise Problem(
+                    "signin_pending" if result.get("pending") else "signin_cancelled",
+                    "Sign-in is not complete.",
+                    result["next"],
+                    user=True,
+                )
         if not grant:
             raise Problem(
                 "not_connected",
@@ -32,12 +73,25 @@ def register_online(server: FastMCP) -> None:
             )
         try:
             with api_client(origin, grant) as api:
-                response = api.get(path)
+                for attempt in range(3):
+                    if attempt:
+                        time.sleep(0.5 * attempt)
+                    try:
+                        response = api.get(path, timeout=10)
+                    except (httpx.TimeoutException, httpx.NetworkError):
+                        if attempt == 2:
+                            raise
+                        continue
+                    if (
+                        response.status_code not in {502, 503, 504}
+                        or "retry-after" in response.headers
+                    ):
+                        break
         except httpx.HTTPError as exc:
             raise Problem(
                 "online_unreachable",
                 "Could not reach the online service.",
-                "Check the network and service availability, then retry once. Do not report an empty account.",
+                "Stop automatic retries. Ask the researcher to check the network before trying again. Do not report an empty account.",
                 user=True,
             ) from exc
         if response.status_code == 401:
@@ -91,6 +145,9 @@ def register_online(server: FastMCP) -> None:
     @server.tool()
     def get_connection_status() -> dict:
         """Are we connected online? Check desktop access, not the browser login or local drafts."""
+        waiting = finish_signin()
+        if waiting:
+            return waiting
         if not grant:
             return {"connected": False, "origin": origin, "next": CONNECT}
         me = fetch("me/")
@@ -107,31 +164,18 @@ def register_online(server: FastMCP) -> None:
     @server.tool()
     def connect_account() -> dict:
         """Open a private desktop sign-in window on request. No credentials or URL in chat."""
-        nonlocal grant
-        if grant:
-            return get_connection_status()
-        value = request_grant(origin)
-        if not value:
-            return {
-                "connected": False,
-                "cancelled": True,
-                "next": "Stop. Do not reopen the window unless the researcher asks.",
-            }
-        if not re.fullmatch(r"tta_mcp_[A-Za-z0-9_-]{1,120}", value):
-            raise Problem(
-                "invalid_grant", "Not a personal desktop grant.", CONNECT, user=True
-            )
-        grant = value
-        try:
-            return get_connection_status()
-        except Problem:
-            grant = ""
-            raise
+        nonlocal pending
+        if not grant and pending is None:
+            pending = request_grant(origin)
+        return get_connection_status()
 
     @server.tool()
     def disconnect_account() -> dict:
         """Forget the desktop connection. Does not log out the browser or revoke the grant."""
-        nonlocal grant
+        nonlocal grant, pending
+        if pending is not None:
+            pending.close()
+            pending = None
         grant = ""
         return {
             "connected": False,

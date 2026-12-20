@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import subprocess
+import sys
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -12,6 +15,36 @@ from toxtempassistant_mcp.server import create_server
 def call(app, tool, **kwargs):
     result = asyncio.run(app.call_tool(tool, kwargs))
     return json.loads(result[0].text)
+
+
+def test_setup_timeout():
+    config = subprocess.check_output(
+        [sys.executable, "-m", "toxtempassistant_mcp", "config"]
+    )
+    assert json.loads(config)["mcpServers"]["toxtempassistant"]["timeout"] == 300
+
+
+def test_slow_signin_and_two_network_retries(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    window = Mock()
+    window.result.side_effect = [None, None, "tta_mcp_example"]
+    launch = Mock(return_value=window)
+    monkeypatch.setattr(online, "request_grant", launch)
+    send = Mock(
+        side_effect=[
+            httpx.ReadTimeout("slow"),
+            httpx.Response(503),
+            httpx.Response(200, json={"id": 4}),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = create_server()
+    assert call(app, "connect_account")["pending"]
+    assert call(app, "connect_account")["pending"]
+    assert not send.called
+    assert call(app, "get_connection_status")["connected"]
+    assert launch.call_count == 1 and send.call_count == 3
 
 
 def test_local_is_not_online(tmp_path, monkeypatch):
@@ -31,11 +64,45 @@ def test_local_is_not_online(tmp_path, monkeypatch):
         call(app, "connect_account", origin="https://example.com")
 
 
+def test_disconnect_closes_pending_window(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    window = Mock(result=Mock(return_value=None))
+    monkeypatch.setattr(online, "request_grant", lambda origin: window)
+    app = create_server()
+    assert call(app, "connect_account")["pending"]
+    assert not call(app, "disconnect_account")["connected"]
+    window.close.assert_called_once()
+    assert not call(app, "get_connection_status").get("pending")
+
+
+def test_retry_budget_and_no_repeated_login(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    launch = Mock(return_value=Mock(result=Mock(return_value="tta_mcp_example")))
+    monkeypatch.setattr(online, "request_grant", launch)
+    send = Mock(side_effect=httpx.ReadTimeout("slow"))
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = create_server()
+    with pytest.raises(ToolError, match="online_unreachable"):
+        call(app, "connect_account")
+    assert send.call_count == 3 and launch.call_count == 1
+    send.side_effect = [httpx.Response(401)]
+    with pytest.raises(ToolError, match="grant_expired"):
+        call(app, "get_connection_status")
+    assert send.call_count == 4 and launch.call_count == 1
+    assert not call(app, "get_connection_status")["connected"]
+
+
 def test_browse_then_disconnect(tmp_path, monkeypatch):
     from toxtempassistant_mcp import online
 
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
-    monkeypatch.setattr(online, "request_grant", lambda origin: "tta_mcp_example")
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda origin: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
     paths = []
 
     def handle(request):
@@ -95,7 +162,11 @@ def test_cancel_expiry_and_service_failure(monkeypatch):
     from toxtempassistant_mcp import online
 
     values = iter(["", "tta_mcp_example"])
-    monkeypatch.setattr(online, "request_grant", lambda origin: next(values))
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda origin: Mock(result=Mock(return_value=next(values))),
+    )
     responses = iter(
         [
             httpx.Response(200, json={"id": 4}),

@@ -8,7 +8,11 @@ Use this route for an existing assay, including one shared with you. If you only
 2. Sign in to [ToxTempAssistant](https://toxtempassistant.vhp4safety.nl/) with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access (preview)**.
 3. Issue a personal access grant. Leave draft permission unchecked. Paste it into the **ToxTempAssistant — Connect online** window and click **Connect for reading**. Never paste it into chat or AI settings. The grant lasts one hour. Creating another replaces it.
 
+4. When you finish, say **“I’m ready. Check my connection and list my online ToxTemps.”** The assistant can respond while you sign in. The same window stays open for up to six minutes, including two automatic two-minute extensions. If it closes before you finish, ask to connect again. Cancel stops the attempt.
+
 Ask **“Open the assay called Practice and show me its sections”** or **“Show the answers in the first section and give me the web review link.”** The desktop tool reads the current record without creating a working copy. The AI app sees the titles and sections you request; its chat history may retain them. Use the web link to edit online.
+
+If Cline reports a 60-second timeout, update the software, set `"timeout": 300` inside the `toxtempassistant` entry in Cline’s MCP settings and restart the connection. Updating the software alone does not replace saved settings. Temporary network failures get up to two retries without reopening the window. An expired or rejected grant requires your input instead.
 
 Ask **“Disconnect my online account”** to forget the connection. Restarting the MCP server also disconnects it. This does not sign you out of the website. To revoke access, visit [Local MCP access](https://toxtempassistant.vhp4safety.nl/account/mcp/).
 
