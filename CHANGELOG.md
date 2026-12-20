@@ -2,6 +2,37 @@
 
 <!-- version list -->
 
+## v0.2.0 (2026-12-20)
+
+### Documentation
+
+- Explain one-time setup, file selection and human review
+  ([`b88cf0d`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/b88cf0d426c0d34949859fa08c5c59c41bc613e7))
+
+- Guide researchers through a first draft and separate engineering notes
+  ([`ff1f1f3`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/ff1f1f30316f9e07266d1db58f76c22eaa29a0db))
+
+- Put one-command setup and first draft directly in the README
+  ([`097f33c`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/097f33c5199aa0e1889585846ebedf95dae4974f))
+
+- Reference the personal MCP grant migration after the v1 rollback
+  ([`94b9f69`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/94b9f69ff7abbf84a15cf417c15e3064ac9bf2a4))
+
+### Features
+
+- **desktop**: Select original documents and export to a chosen location
+  ([`4467d6e`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/4467d6e744c2e4a47d9f3764821e9bebe6c4e65a))
+
+- **mcp**: Give every tool actionable recovery errors and stop on user cancellation
+  ([`bdeb341`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/bdeb341abb69a2a3c4f0f4006b268f5c41b3ca64))
+
+- **mcp**: Manage and resume independent drafts from one stdio installation
+  ([`2d958e4`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/2d958e498f81279aea6bd7d5bfb324cb67c24675))
+
+- **review**: Open a local human review window without exposing decisions to MCP
+  ([`10ecd02`](https://github.com/johannehouweling/toxtempassistant-mcp/commit/10ecd0249238c14cffdd7a322187f3df6eea4121))
+
+
 ## v0.1.0 (2026-12-19)
 
 ### Continuous Integration
