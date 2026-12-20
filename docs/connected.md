@@ -2,13 +2,21 @@
 
 Use this route for an existing assay, including one shared with you. If you only want to try the software, use the [practice example](../README.md#try-your-first-draft) instead.
 
-1. Complete [installation](../README.md#install-once). Run the commands below in the extracted software folder.
+## Browse online without saving a local draft
+
+1. Complete [installation](../README.md#install-once). Ask your assistant: **“Are we connected online? Connect and list my online ToxTemps.”** Signing in on the website alone does not connect your AI app.
 2. Sign in to [ToxTempAssistant](https://toxtempassistant.vhp4safety.nl/) with your usual password or ORCID. Confirm your email if prompted. Open **Account → Local MCP access (preview)**.
-3. Issue a personal access grant. Leave draft permission unchecked if you only want to read. The grant lasts one hour. Creating another replaces it.
+3. Issue a personal access grant. Leave draft permission unchecked. Paste it into the **ToxTempAssistant — Connect online** window and click **Connect for reading**. Never paste it into chat or AI settings. The grant lasts one hour. Creating another replaces it.
 
-**Enter your grant only at the terminal prompt.** Never paste it into a chat or the AI app’s settings. The commands below use the public ToxTempAssistant site. If your institution runs its own service, use its HTTPS address throughout.
+Ask **“Open the assay called Practice and show me its sections”** or **“Show the answers in the first section and give me the web review link.”** The desktop tool reads the current record without creating a working copy. The AI app sees the titles and sections you request; its chat history may retain them. Use the web link to edit online.
 
-## Find and open the assay
+Ask **“Disconnect my online account”** to forget the connection. Restarting the MCP server also disconnects it. This does not sign you out of the website. To revoke access, visit [Local MCP access](https://toxtempassistant.vhp4safety.nl/account/mcp/).
+
+If the assistant only offers local drafts, update the desktop software and restart the MCP connection **without** `--folder`. The online tools are not available in v0.2.0 or in single-folder mode.
+
+## Optional: make a local working copy
+
+To draft answers locally and send them back later, use the terminal in the extracted software folder. Enter your grant only at the private prompt. Substitute your institution’s HTTPS address if necessary.
 
 ```sh
 uv run --no-sync toxtempassistant-mcp list https://toxtempassistant.vhp4safety.nl

@@ -1,0 +1,236 @@
+"""Read live online records without implicitly creating a local working copy."""
+
+import os
+import re
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+from toxtempassistant_core.problems import Problem
+
+from .connected import api_client, validate_origin
+from .signin import request_grant
+
+DEFAULT_ORIGIN = "https://toxtempassistant.vhp4safety.nl"
+CONNECT = "Ask whether to call connect_account. Use the local window, never ask for credentials in chat."
+
+
+def register_online(server: FastMCP) -> None:
+    """One explicitly authorized, memory-only connection per server process."""
+    origin = str(
+        validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
+    ).rstrip("/")
+    grant = ""
+
+    def fetch(path: str) -> dict:
+        nonlocal grant
+        if not grant:
+            raise Problem(
+                "not_connected",
+                "This desktop assistant is not connected to the online account. Browser login is separate.",
+                CONNECT,
+                user=True,
+            )
+        try:
+            with api_client(origin, grant) as api:
+                response = api.get(path)
+        except httpx.HTTPError as exc:
+            raise Problem(
+                "online_unreachable",
+                "Could not reach the online service.",
+                "Check the network and service availability, then retry once. Do not report an empty account.",
+                user=True,
+            ) from exc
+        if response.status_code == 401:
+            grant = ""
+            raise Problem(
+                "grant_expired",
+                "The personal grant expired, was revoked or was not accepted.",
+                CONNECT,
+                user=True,
+            )
+        if response.status_code == 403:
+            raise Problem(
+                "access_denied",
+                "Online access was denied.",
+                "Ask the researcher to verify account and workspace permissions on the website.",
+                user=True,
+            )
+        if (
+            response.status_code == 404
+            and path.startswith("assays/")
+            and path != "assays/"
+        ):
+            raise Problem(
+                "assay_unavailable",
+                "That assay no longer exists or is not accessible.",
+                "Refresh list_assays and use an ID shown there, not a local draft ID.",
+            )
+        if not response.is_success:
+            raise Problem(
+                "online_error",
+                f"The online service returned HTTP {response.status_code}.",
+                "Stop and ask the researcher to check the service. Do not substitute local records or retry login repeatedly.",
+                user=True,
+            )
+        try:
+            result = response.json()
+        except ValueError:
+            result = None
+        if not isinstance(result, dict):
+            raise bad_response()
+        return result
+
+    def bad_response() -> Problem:
+        return Problem(
+            "invalid_online_response",
+            "The server did not return the expected ToxTempAssistant data.",
+            "Ask the researcher to check the configured site and preview API version before retrying.",
+            user=True,
+        )
+
+    @server.tool()
+    def get_connection_status() -> dict:
+        """Are we connected online? Check desktop access, not the browser login or local drafts."""
+        if not grant:
+            return {"connected": False, "origin": origin, "next": CONNECT}
+        me = fetch("me/")
+        if type(me.get("id")) is not int:
+            raise bad_response()
+        return {
+            "connected": True,
+            "origin": origin,
+            "account_id": me["id"],
+            "access": "read-only MCP",
+            "next": "Call list_assays to see online ToxTemps.",
+        }
+
+    @server.tool()
+    def connect_account() -> dict:
+        """Open a private desktop sign-in window on request. No credentials or URL in chat."""
+        nonlocal grant
+        if grant:
+            return get_connection_status()
+        value = request_grant(origin)
+        if not value:
+            return {
+                "connected": False,
+                "cancelled": True,
+                "next": "Stop. Do not reopen the window unless the researcher asks.",
+            }
+        if not re.fullmatch(r"tta_mcp_[A-Za-z0-9_-]{1,120}", value):
+            raise Problem(
+                "invalid_grant", "Not a personal desktop grant.", CONNECT, user=True
+            )
+        grant = value
+        try:
+            return get_connection_status()
+        except Problem:
+            grant = ""
+            raise
+
+    @server.tool()
+    def disconnect_account() -> dict:
+        """Forget the desktop connection. Does not log out the browser or revoke the grant."""
+        nonlocal grant
+        grant = ""
+        return {
+            "connected": False,
+            "next": f"To revoke the grant on the website use {origin}/account/mcp/.",
+        }
+
+    @server.tool()
+    def list_assays(offset: int = 0) -> dict:
+        """List my online ToxTemps, including shared assays, not local drafts. Returns up to 25 titles."""
+        if offset < 0:
+            raise Problem(
+                "invalid_offset",
+                "Offset cannot be negative.",
+                "Start at 0 and follow next_offset.",
+            )
+        rows = fetch("assays/").get("assays")
+        if not isinstance(rows, list) or not all(
+            isinstance(r, dict)
+            and type(r.get("id")) is int
+            and isinstance(r.get("title"), str)
+            for r in rows
+        ):
+            raise bad_response()
+        return {
+            "scope": "online",
+            "total": len(rows),
+            "assays": [
+                {"id": r["id"], "title": r["title"]} for r in rows[offset : offset + 25]
+            ],
+            "next_offset": offset + 25 if offset + 25 < len(rows) else None,
+            "next": "Use open_assay with the selected numeric id."
+            if rows
+            else "No accessible assays with a questionnaire were returned. Check the account and workspace memberships.",
+        }
+
+    @server.tool()
+    def open_assay(assay_id: int, section: str = "") -> dict:
+        """Read an online ToxTemp live. Omit section for its outline and web edit link. Never writes or saves a local copy."""
+        if assay_id <= 0:
+            raise Problem(
+                "invalid_assay_id",
+                "Expected a positive assay ID.",
+                "Use a numeric id returned by list_assays.",
+            )
+        data = fetch(f"assays/{assay_id}/")
+        questions = data.get("questions")
+        answers = data.get("answers")
+        review = data.get("review")
+        if (
+            data.get("id") != assay_id
+            or not isinstance(data.get("title"), str)
+            or not isinstance(review, str)
+            or not review.startswith("/")
+            or review.startswith("//")
+            or not isinstance(questions, list)
+            or not isinstance(answers, dict)
+            or not all(
+                isinstance(q, dict)
+                and all(
+                    isinstance(q.get(k), str)
+                    for k in ("id", "section", "heading", "text")
+                )
+                for q in questions
+            )
+        ):
+            raise bad_response()
+        info = {
+            "scope": "online",
+            "id": assay_id,
+            "title": data["title"],
+            "review_url": origin + review,
+        }
+        sections = {q["section"]: q["heading"] for q in questions}
+        if not section:
+            return {
+                **info,
+                "sections": sections,
+                "total": len(questions),
+                "next": "Pass a section key to open_assay to read answers. Use review_url to edit online.",
+            }
+        if section not in sections:
+            raise Problem(
+                "unknown_section",
+                "Unknown online section ID.",
+                "Call open_assay without section and use a key from sections, not the printed number.",
+            )
+        items = []
+        for question in questions:
+            if question["section"] == section:
+                answer = answers.get(question["id"], {})
+                if not isinstance(answer, dict):
+                    raise bad_response()
+                items.append(
+                    {
+                        "id": question["id"],
+                        "question": question["text"],
+                        "answer": answer.get("text"),
+                        "accepted": answer.get("accepted", False),
+                        "abstained": answer.get("abstained", False),
+                    }
+                )
+        return {**info, "questions": items}

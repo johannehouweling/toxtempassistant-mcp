@@ -1,4 +1,4 @@
-"""Local-only MCP tools. The terminal, not the model, owns the connection."""
+"""Local drafting and optional read-only online browsing over stdio."""
 
 import json
 from pathlib import Path
@@ -19,6 +19,7 @@ from toxtempassistant_core.draft import remove_source as forget
 from toxtempassistant_core.problems import Problem
 
 from .library import allocate, drafts, export_to, resolve, summary
+from .online import register_online
 from .picker import pick
 from .recovery import DesktopServer
 from .reviewer import open_review
@@ -34,7 +35,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         instructions=(
             "Use get_template for the configured draft."
             if fixed
-            else "List drafts or start a new draft. Pass its draft_id to every operation. "
+            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. For local work use list_drafts or start_draft and pass draft_id. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
         ),
@@ -54,12 +55,18 @@ def create_server(root: Path | None = None) -> FastMCP:
         return resolve(draft_id)
 
     if fixed is None:
+        register_online(server)
 
         @server.tool()
         def list_drafts() -> dict:
             """Find local drafts and their progress without opening any documents."""
             warnings: list[dict] = []
-            return {"drafts": drafts(warnings=warnings), "warnings": warnings}
+            return {
+                "scope": "local",
+                "drafts": drafts(warnings=warnings),
+                "warnings": warnings,
+                "next": "This lists only local drafts. For online ToxTemps use get_connection_status and list_assays; an empty local list says nothing about the account.",
+            }
 
         @server.tool()
         def start_draft(title: str) -> dict:

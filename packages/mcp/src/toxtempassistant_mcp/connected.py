@@ -1,4 +1,4 @@
-"""Terminal-only connected operations; never imported by the MCP server."""
+"""Shared HTTPS client and terminal-only checkout and write operations."""
 
 import json
 import sys
@@ -9,8 +9,7 @@ import httpx
 from toxtempassistant_core import initialize, load, report, write
 
 
-def client(origin: str) -> httpx.Client:
-    """Authenticate only to an explicit HTTPS origin provided by the researcher."""
+def validate_origin(origin: str) -> httpx.URL:
     url = httpx.URL(origin)
     if (
         url.scheme != "https"
@@ -21,9 +20,20 @@ def client(origin: str) -> httpx.Client:
         or url.fragment
     ):
         raise ValueError("Supply the HTTPS origin of your ToxTempAssistant installation")
+    return url
+
+
+def client(origin: str) -> httpx.Client:
+    """Authenticate only to an explicit HTTPS origin provided by the researcher."""
+    url = validate_origin(origin)
     if not sys.stdin.isatty():
         raise ValueError("Use an interactive terminal for connected commands")
     grant = getpass(f"Enter personal grant from {url.join('/account/mcp/')}: ")
+    return api_client(origin, grant)
+
+
+def api_client(origin: str, grant: str) -> httpx.Client:
+    url = validate_origin(origin)
     return httpx.Client(
         base_url=url.join("/api/preview/mcp/"),
         timeout=30,
