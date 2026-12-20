@@ -26,7 +26,7 @@ For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macO
 
 ## Choose where to work
 
-Choose **“On this computer”** or **“Connect to toxtempassistant.vhp4safety.nl”** (or your institution’s site). Choosing Connect checks for saved access and opens sign-in if necessary. If you already specified where to work, you need not say it again. The choice lasts until you explicitly switch or restart the MCP connection. Signing out does not switch you to local drafts. Switching to local does not sign you out or copy records.
+Choose **“On this computer”** or **“Online (toxtempassistant.vhp4safety.nl)”** (or your institution’s site). Choosing Online checks for saved access and opens sign-in if necessary. If you already specified where to work, you need not say it again. The choice lasts until you explicitly switch or restart the MCP connection. Signing out does not switch you to local drafts. Switching to local does not sign you out or copy records.
 
 The desktop advertises a stable tool list by default so your AI app can keep its startup list. Only operations in your chosen scope and permissions can run. If sign-in pauses, ask your assistant to check the working context. This checks the existing sign-in without opening another window.
 

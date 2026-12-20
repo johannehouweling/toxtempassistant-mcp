@@ -125,7 +125,7 @@ def test_any_host_can_keep_initial_catalog(tmp_path):
                 return json.loads(result.content[0].text)
 
             context = await call("get_working_context")
-            assert context["choices"]["online"] == "Connect to research.example:8443"
+            assert context["choices"]["online"] == "Online (research.example:8443)"
             assert context["choices"]["local"] == "On this computer"
             chosen = await call("set_working_scope", scope="online")
             assert (
@@ -152,7 +152,7 @@ def test_explicit_connect_choice_opens_once(monkeypatch):
     def call(tool, **args):
         return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
 
-    assert call("get_working_context")["choices"]["online"].startswith("Connect to ")
+    assert call("get_working_context")["choices"]["online"].startswith("Online (")
     assert not launch.called
     for _ in range(2):
         result = call("set_working_scope", scope="online", connect_now=True)

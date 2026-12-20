@@ -77,11 +77,11 @@ class WorkingContext:
             result["question"] = "Where would you like to work on your ToxTemp?"
             result["choices"] = {
                 "local": "On this computer",
-                "online": f"Connect to {site}",
+                "online": f"Online ({site})",
             }
             result["next"] = (
                 "If unclear, ask question using the exact choices above, not library names. "
-                "For Connect to the named site or an explicit connection request call set_working_scope(scope='online', connect_now=true). "
+                "When the researcher selects the Online option or explicitly asks to connect, call set_working_scope(scope='online', connect_now=true). "
                 "If only the destination is known, set scope without connect_now. Never ask for documents before connecting online."
             )
         elif self.scope == "local":
