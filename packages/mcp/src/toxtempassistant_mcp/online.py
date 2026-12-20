@@ -127,6 +127,37 @@ def register_online(
                 "Stop automatic retries. Ask the researcher to check the network before trying again. Do not report an empty account.",
                 user=True,
             ) from exc
+        if response.status_code == 429 and path == "isa/" and body is not None:
+            try:
+                data = response.json()
+            except ValueError:
+                data = None
+            level = data.get("level") if isinstance(data, dict) else None
+            limit = data.get("limit") if isinstance(data, dict) else None
+            if (
+                level not in ("investigation", "study", "assay")
+                or type(limit) is not int
+                or limit < 0
+            ):
+                raise Problem(
+                    "creation_limit",
+                    "Online creation was rate limited.",
+                    "Stop automatic retries. Contact the ToxTempAssistant maintainer for help.",
+                    user=True,
+                )
+            delay = response.headers.get("Retry-After", "")
+            wait = (
+                f"Wait at least {delay} seconds before requesting creation again. "
+                if delay.isdecimal() and limit
+                else ""
+            )
+            raise Problem(
+                "creation_limit",
+                f"MCP {level} creation limit: {limit} per hour. No records created.",
+                wait
+                + "Do not retry automatically. Contact the ToxTempAssistant maintainer if you need a higher limit.",
+                user=True,
+            )
         if response.status_code == 412:
             author.reset()
             server.working.account.clear()
@@ -266,7 +297,7 @@ def register_online(
             "remembered": vault.remembered,
             "expires_at": me.get("expires_at"),
             "capabilities": server.working.describe()["capabilities"],
-            "access": "Browser-confirmed authoring"
+            "access": "Online authoring"
             if server.working.account["drafts"] or server.working.account["create"]
             else "read-only MCP",
             "next": (

@@ -115,7 +115,11 @@
         const record = JSON.parse(item.text);
         const fields = document.createElement('dl');
         fields.className = 'border-top pt-4 mt-4 mb-0';
-        for (const [name, value] of [['Title', record.title], ['Description', record.description]]) {
+        const rows = [];
+        if (record.new_investigation) rows.push(['New investigation', record.new_investigation]);
+        if (record.new_study) rows.push(['New study', record.new_study]);
+        rows.push([`New ${record.level}`, record.title], ['Description', record.description]);
+        for (const [name, value] of rows) {
           const label = document.createElement('dt'), content = document.createElement('dd');
           label.textContent = name;
           content.className = 'passage mb-3';
@@ -130,7 +134,7 @@
       el('accept').textContent = item.comparison ? 'Approve draft submission' : item.title;
       el('close').textContent = 'Cancel';
       el('notice').className = 'alert theme-info mt-4 mb-0';
-      el('notice').textContent = 'Check the destination and text before approving. Collaborators may see the submitted content. Original documents are not attached.';
+      el('notice').textContent = item.comparison ? 'Check the destination and text before approving. Collaborators may see the submitted content. Original documents are not attached.' : 'All new records shown here will be created together or none will be created. Existing records are not changed. Collaborators may see new records.';
     }
 
     function finish(message, color) {

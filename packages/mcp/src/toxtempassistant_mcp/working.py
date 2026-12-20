@@ -35,6 +35,7 @@ class WorkingContext:
     checkout: str = ""
     editable: bool = False
     awaiting: bool = False
+    staged_creation: dict = field(default_factory=dict)
 
     def available(self) -> set[str]:
         if self.scope == "local":
@@ -61,6 +62,10 @@ class WorkingContext:
             tools |= {"list_online_isa", "change_online_access"}
             if self.account.get("create"):
                 tools.add("create_online_record")
+                if self.staged_creation:
+                    return (
+                        tools | {"review_online_creation", "discard_online_creation"}
+                    ) - {"change_online_access"}
             if self.account.get("drafts") and self.editable:
                 tools.add("prepare_online_assay")
             return tools
@@ -101,6 +106,8 @@ class WorkingContext:
                 "write_answers": self.editable and self.account.get("drafts") is True,
                 "draft_grant": self.account.get("drafts") is True,
             }
+            if self.staged_creation:
+                result["staged_creation"] = self.staged_creation.copy()
             if self.checkout:
                 result["draft_id"] = self.checkout
             if not self.account:
@@ -115,6 +122,8 @@ class WorkingContext:
                 if self.signin_pending
                 else "Call check_online_write to collect browser approval."
                 if self.awaiting
+                else "Prepared on this computer only. Use review_online_creation when ready, or revise with create_online_record. Never submit automatically."
+                if self.staged_creation
                 else "Use the online draft_id for sources and proposals. Submit with submit_online_answers."
                 if self.checkout
                 else "Use list_online_isa for creation or open_assay for drafting. If grant rights are missing, offer change_online_access with consent. Website permissions still apply."

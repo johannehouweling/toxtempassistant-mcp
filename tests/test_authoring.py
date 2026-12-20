@@ -113,9 +113,10 @@ def test_authoring_requires_human_confirmation(tmp_path, monkeypatch):
         "description": "Synthetic",
         "question_set_id": 4,
     }
-    assert call("create_online_record", **args)["pending"] and not posts
+    assert call("create_online_record", **args)["staged"] and not prompts
+    assert call("review_online_creation")["pending"] and not posts
     assert call("check_online_write")["cancelled"] and not posts
-    call("create_online_record", **args)
+    call("review_online_creation")
     assert call("check_online_write")["id"] == 7
     assert posts == [args]
     assert prompts[-1]["author_email"] == "researcher@example.org"
@@ -200,6 +201,7 @@ def test_confirmed_write_never_retried(monkeypatch, response, code):
     call("set_working_scope", scope="online")
     call("connect_account")
     call("create_online_record", level="investigation", title="Test")
+    call("review_online_creation")
     with pytest.raises(ToolError, match=code):
         call("check_online_write")
     with pytest.raises(ToolError):
@@ -268,12 +270,139 @@ def test_no_approval_for_unknown_or_changed_author(monkeypatch, identity):
     asyncio.run(
         app.call_tool("set_working_scope", {"scope": "online", "connect_now": True})
     )
+    asyncio.run(
+        app.call_tool("create_online_record", {"level": "investigation", "title": "Test"})
+    )
     with pytest.raises(ToolError, match="unverified_author"):
-        asyncio.run(
-            app.call_tool(
-                "create_online_record", {"level": "investigation", "title": "Test"}
-            )
-        )
+        asyncio.run(app.call_tool("review_online_creation", {}))
     assert not confirm.called and all(
         c.args[0].method == "GET" for c in send.call_args_list
     )
+
+
+def test_batch_stays_local_until_one_approval(monkeypatch):
+    from concurrent.futures import Future
+
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    decisions = [Future(), Future()]
+    preview = Mock(side_effect=decisions)
+    monkeypatch.setattr(reviewer, "confirm_write", preview)
+    posts = []
+
+    def handle(request):
+        if request.method == "POST":
+            posts.append(json.loads(request.content))
+            return httpx.Response(
+                201,
+                json={
+                    "id": 7,
+                    "level": "assay",
+                    "title": "Example",
+                    "created_ids": {"investigation": 1, "study": 2, "assay": 7},
+                },
+            )
+        if request.url.path.endswith("me/"):
+            return httpx.Response(
+                200,
+                json={
+                    **account_response(create=True),
+                    "author_email": "author@example.org",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "investigations": [],
+                "studies": [],
+                "assays": [],
+                "questionnaires": [{"id": 4, "title": "v1"}],
+            },
+        )
+
+    monkeypatch.setattr(
+        online,
+        "api_client",
+        lambda *_: httpx.Client(
+            base_url="https://example.org/", transport=httpx.MockTransport(handle)
+        ),
+    )
+    app = server.create_server()
+
+    def call(tool, **args):
+        return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
+
+    call("set_working_scope", scope="online", connect_now=True)
+    args = {
+        "level": "assay",
+        "title": "Example",
+        "new_investigation": "Project",
+        "new_study": "Pilot",
+        "description": "Synthetic",
+        "question_set_id": 4,
+    }
+    assert call("create_online_record", **args)["staged"]
+    assert not preview.called and not posts
+    assert call("get_working_context")["scope"] == "online"
+    assert call("review_online_creation")["pending"]
+    assert json.loads(preview.call_args.args[2]) == args
+    decisions[0].set_result(False)
+    assert call("check_online_write")["cancelled"] and not posts
+    assert call("review_online_creation")["pending"]
+    decisions[1].set_result(True)
+    assert call("check_online_write")["created_ids"]["assay"] == 7
+    assert posts == [args] and preview.call_count == 2
+    assert (
+        "review_online_creation" not in call("get_working_context")["available_actions"]
+    )
+
+
+def test_direct_creation_limit_does_not_retry_or_open_dialog(monkeypatch):
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda *_: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    preview = Mock()
+    monkeypatch.setattr(reviewer, "confirm_write", preview)
+    send = Mock(
+        side_effect=[
+            httpx.Response(200, json=account_response(create=True)),
+            httpx.Response(
+                200,
+                json={
+                    "investigations": [],
+                    "studies": [],
+                    "assays": [],
+                    "questionnaires": [],
+                },
+            ),
+            httpx.Response(
+                429,
+                json={"level": "investigation", "limit": 2},
+                headers={"Retry-After": "120"},
+            ),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = server.create_server()
+    asyncio.run(
+        app.call_tool("set_working_scope", {"scope": "online", "connect_now": True})
+    )
+    with pytest.raises(ToolError) as exc:
+        asyncio.run(
+            app.call_tool(
+                "create_online_record",
+                {"level": "investigation", "title": "Project", "create_now": True},
+            )
+        )
+    error = json.loads(str(exc.value))
+    assert (
+        error["code"] == "creation_limit"
+        and "maintainer" in error["next"]
+        and "120" in error["next"]
+    )
+    assert not preview.called and send.call_count == 3

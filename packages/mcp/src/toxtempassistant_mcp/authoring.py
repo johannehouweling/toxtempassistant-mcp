@@ -41,6 +41,8 @@ class Authoring:
         for method in (
             self.list_online_isa,
             self.create_online_record,
+            self.review_online_creation,
+            self.discard_online_creation,
             self.prepare_online_assay,
             self.submit_online_answers,
             self.check_online_write,
@@ -53,6 +55,7 @@ class Authoring:
             self.pending.decision.cancel()
             self.pending = None
         self.context.awaiting = False
+        self.context.staged_creation.clear()
         self.context.checkout = ""
         self.context.editable = False
         if self.temp:
@@ -164,31 +167,85 @@ class Authoring:
         description: str = "",
         parent_id: int = 0,
         question_set_id: int = 0,
+        new_investigation: str = "",
+        new_study: str = "",
+        create_now: bool = False,
     ) -> dict:
-        """Preview one new investigation, study or assay. Use list_online_isa for IDs. Assays require a description and questionnaire. Browser approval required."""
+        """Use create_now=true only for explicit creation requests; otherwise stage on this computer. For a new hierarchy pass level=assay with new_investigation and new_study in one call. parent_id identifies the existing parent of the first new level."""
         if (
             level not in ("investigation", "study", "assay")
-            or not title.strip()
-            or len(title) > 255
+            or any(
+                not name.strip() or len(name) > 255
+                for name in [title] + [n for n in (new_study, new_investigation) if n]
+            )
             or len(description) > 10000
-            or (level == "investigation") != (parent_id == 0)
-            or (level == "assay") != (question_set_id != 0)
+            or parent_id < 0
+            or question_set_id < 0
+            or (
+                level == "investigation" and (new_investigation or new_study or parent_id)
+            )
+            or (level == "study" and new_study)
+            or (level == "assay" and new_investigation and not new_study)
+            or (level != "investigation" and bool(parent_id) == bool(new_investigation))
+            or (level == "assay") != bool(question_set_id)
             or (level == "assay" and not description.strip())
         ):
             raise Problem(
                 "invalid_creation",
-                "Incomplete or inconsistent ISA fields.",
-                "Supply a title. Studies need an investigation parent_id. Assays need a study parent_id, description and question_set_id. Use list_online_isa.",
+                "Incomplete or inconsistent ISA plan.",
+                "For an assay supply title, description and question_set_id. Use an existing study parent_id, new_study with an investigation parent_id, or both new_investigation and new_study. Do not create parents separately.",
             )
-        data = self.list_online_isa(title)
         body: dict = {
             "level": level,
             "title": title.strip(),
             "description": description.strip(),
         }
+        if new_investigation:
+            body["new_investigation"] = new_investigation.strip()
+        if new_study:
+            body["new_study"] = new_study.strip()
+        if parent_id:
+            body["parent_id"] = parent_id
+        if question_set_id:
+            body["question_set_id"] = question_set_id
+        if create_now:
+            self.creation_context(body)
+            return self.send_creation(body)
+        self.context.staged_creation = body
+        return {
+            "scope": "online",
+            "staged": True,
+            "plan": body.copy(),
+            "next": "Tell the researcher this plan is prepared on this computer for this session. Nothing has been created online. When ready use review_online_creation once for the complete plan. The browser is the only approval; do not request a second chat confirmation.",
+        }
+
+    def discard_online_creation(self) -> dict:
+        """Forget the staged hierarchy on request. Does not change the website."""
+        self.context.staged_creation.clear()
+        return {"discarded": True, "next": "Nothing was created online."}
+
+    def review_online_creation(self) -> dict:
+        """When ready, open a single browser approval for all staged ISA records. No changes before approval."""
+        body = self.context.staged_creation.copy()
+        context = self.creation_context(body)
+        count = 1 + int("new_study" in body) + int("new_investigation" in body)
+        heading = f"Create {count} records" if count > 1 else f"Create {body['level']}"
+        return self.preview("isa/", body, heading, context)
+
+    def creation_context(self, body: dict) -> str:
+        """Validate existing parents and questionnaire before preview or direct creation."""
+        level = body["level"]
+        parent_id = body.get("parent_id")
+        question_set_id = body.get("question_set_id")
+        title = body["title"]
+        data = self.list_online_isa(title)
         context = "New investigation"
         if parent_id:
-            field = "studies" if level == "assay" else "investigations"
+            field = (
+                "studies"
+                if level == "assay" and not body.get("new_study")
+                else "investigations"
+            )
             parent = next(
                 (
                     r
@@ -204,8 +261,9 @@ class Authoring:
                     "Refresh list_online_isa and check permissions. Do not substitute a different parent.",
                     user=True,
                 )
-            context = f"Parent: {parent['title']} (#{parent_id})"
-            if level == "assay":
+            label = "Existing study" if field == "studies" else "Existing investigation"
+            context = f"{label}: {parent['title']} (#{parent_id})"
+            if field == "studies":
                 investigation = next(
                     (
                         r
@@ -229,7 +287,7 @@ class Authoring:
                 )
             context += f" · Questionnaire: {questionnaire['title']}"
             body["question_set_id"] = question_set_id
-        return self.preview("isa/", body, f"Create {level}", context)
+        return context
 
     def prepare_online_assay(self, assay_id: int) -> dict:
         """Prepare a private, session-only workspace for the opened editable online assay."""
@@ -332,22 +390,7 @@ class Authoring:
                 "next": "Nothing sent. Stop and wait for the researcher.",
             }
         if pending.path == "isa/":
-            result = self.post(pending.path, pending.body)
-            if (
-                type(result.get("id")) is not int
-                or result.get("level") != pending.body["level"]
-            ):
-                raise Problem(
-                    "unknown_result",
-                    "Creation result unclear.",
-                    "Refresh online records before any retry.",
-                    user=True,
-                )
-            return {
-                **result,
-                "created": True,
-                "next": "Open the new assay by ID or refresh list_online_isa.",
-            }
+            return self.send_creation(pending.body)
         folder = self.target(self.context.checkout)
         state = load(folder)
         if payload(state) != pending.body:
@@ -380,4 +423,21 @@ class Authoring:
             "saved": len(pending.body["changes"]),
             "review_url": self.context.origin + state["remote"]["review"],
             "next": "Proposals saved, not accepted. Review on the website.",
+        }
+
+    def send_creation(self, body: dict) -> dict:
+        """One POST; never retry an uncertain result."""
+        self.context.staged_creation.clear()
+        result = self.post("isa/", body)
+        if type(result.get("id")) is not int or result.get("level") != body["level"]:
+            raise Problem(
+                "unknown_result",
+                "Creation result unclear.",
+                "Refresh online records before any retry.",
+                user=True,
+            )
+        return {
+            **result,
+            "created": True,
+            "next": "Open the new assay by ID or refresh list_online_isa.",
         }
