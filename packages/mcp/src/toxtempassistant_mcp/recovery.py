@@ -4,10 +4,14 @@ import errno
 import json
 from typing import Any
 
+from mcp.server import NotificationOptions
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.stdio import stdio_server
 from mcp.types import Tool
 from toxtempassistant_core.problems import Problem
+
+from .working import CONTROLS, WorkingContext
 
 
 def classify(exc: Exception, tool: str) -> Problem:
@@ -52,8 +56,26 @@ def classify(exc: Exception, tool: str) -> Problem:
 
 class DesktopServer(FastMCP):
     managed = True
+    static_tools = False
+    working: WorkingContext
+
+    async def run_stdio_async(self) -> None:
+        options = self._mcp_server.create_initialization_options(
+            notification_options=NotificationOptions(
+                tools_changed=self.managed and not self.static_tools
+            )
+        )
+        async with stdio_server() as (reader, writer):
+            await self._mcp_server.run(reader, writer, options)
 
     async def list_tools(self) -> list[Tool]:
+        tools = await self.all_tools()
+        if not self.managed or self.static_tools:
+            return tools
+        available = self.working.available()
+        return [tool for tool in tools if tool.name in available]
+
+    async def all_tools(self) -> list[Tool]:
         tools = await super().list_tools()
         for tool in tools:
             schema = tool.inputSchema
@@ -66,13 +88,28 @@ class DesktopServer(FastMCP):
         return tools
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
-        tools = {t.name: t.inputSchema for t in await self.list_tools()}
+        tools = {t.name: t.inputSchema for t in await self.all_tools()}
+        before = self.working.available()
         try:
+            if self.managed and name in tools and name not in before:
+                scope = self.working.scope
+                if scope == "online" and name in ("open_assay", "list_assays"):
+                    raise Problem(
+                        "not_connected",
+                        "Online access has not been verified.",
+                        "Use get_connection_status, then connect_account with consent. Stay online.",
+                    )
+                raise Problem(
+                    "out_of_scope",
+                    f"Tool unavailable. Working scope: {scope}.",
+                    "Call get_working_context. Use only available_actions. Never switch to work around a missing capability. Select a scope only if undecided or explicitly requested.",
+                )
             if name not in tools:
                 raise Problem(
                     "unknown_tool",
                     "No such tool is available in this configuration.",
-                    "Refresh tools/list; choose one of: " + ", ".join(tools),
+                    "Refresh tools/list; choose one of: "
+                    + ", ".join(sorted(before if self.managed else tools)),
                 )
             schema = tools[name]
             fields = schema["properties"]
@@ -99,7 +136,25 @@ class DesktopServer(FastMCP):
                 if "draft_id" in fields and self.managed:
                     hint += " Get draft_id from list_drafts or start_draft."
                 raise Problem("invalid_arguments", "; ".join(issues), hint)
-            return await super().call_tool(name, arguments)
+            tracked = self.managed and name not in CONTROLS
+            if tracked:
+                self.working.busy += 1
+            try:
+                return await super().call_tool(name, arguments)
+            finally:
+                if tracked:
+                    self.working.busy -= 1
+                if (
+                    self.managed
+                    and not self.static_tools
+                    and before != self.working.available()
+                ):
+                    try:
+                        session = self._mcp_server.request_context.session
+                    except LookupError:
+                        pass  # Direct Python caller, not a protocol session.
+                    else:
+                        await session.send_tool_list_changed()
         except (Problem, ToolError) as exc:
             problem = classify(exc, name)
             # FastMCP turns ToolError into isError=true with this JSON as text.

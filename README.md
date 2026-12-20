@@ -22,6 +22,12 @@ You’ll need [uv](https://docs.astral.sh/uv/getting-started/installation/) and 
 
 For Linux desktop file dialogs, install Zenity or KDialog. Windows, WSL and macOS use system dialogs. Keep the extracted software in place. You can close the terminal now.
 
+## Choose where to work
+
+Say **“Work online”** or **“Work on my local drafts.”** If you already specified where to work, you need not say it again. The choice lasts until you explicitly switch or restart the MCP connection. Signing out does not switch you to local drafts. Switching to local does not sign you out or copy records.
+
+If your AI app sees only the two working-context tools even after choosing a scope, it may cache tools. Append `"--static-tools"` to the MCP `args` array and restart the connection. The tool list stays visible, but only operations in your chosen scope can run.
+
 ## See my online ToxTemps
 
 Ask your assistant:

@@ -26,11 +26,12 @@ from .online import register_online
 from .picker import pick
 from .recovery import DesktopServer
 from .reviewer import open_review
+from .working import WorkingContext
 
 PICK_WAIT = 10.0
 
 
-def create_server(root: Path | None = None) -> FastMCP:
+def create_server(root: Path | None = None, *, static_tools: bool = False) -> FastMCP:
     """Serve managed drafts or restrict this process to one legacy folder."""
     fixed = root
     if fixed is not None:
@@ -40,7 +41,7 @@ def create_server(root: Path | None = None) -> FastMCP:
         instructions=(
             "Use get_template for the configured draft."
             if fixed
-            else "For my ToxTemps clarify local versus online if ambiguous. For online use get_connection_status, connect_account with consent, list_assays and open_assay. Never ask for a URL or grant. Use search_isa for local navigation. Show all matches including weak ones. Confirm each non-exact choice before passing IDs; never automatically set confirm_new. Ask for the investigation, study and assay if missing. Reuse selected local parents by ID, never guess or invent them. Pass draft_id for edits. "
+            else "Start with get_working_context. If undecided, select the requested scope with set_working_scope; ask only if unclear. Stay in scope until the researcher explicitly asks to switch. Never offer the other scope, even on failure. Refresh tools after changes. Online MCP is read-only; direct creation to creation_url and edits to review_url if permitted. Local: confirm non-exact ISA matches and use explicit IDs. "
             "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
@@ -48,6 +49,8 @@ def create_server(root: Path | None = None) -> FastMCP:
     )
 
     server.managed = fixed is None
+    server.static_tools = static_tools
+    server.working = WorkingContext()
 
     def target(draft_id: str) -> Path:
         if fixed is not None:
@@ -98,7 +101,25 @@ def create_server(root: Path | None = None) -> FastMCP:
         return selection.result()
 
     if fixed is None:
-        register_online(server)
+        cancel_pending = register_online(server)
+
+        @server.tool()
+        def get_working_context() -> dict:
+            """Recover the active scope and available actions without reading either library."""
+            return server.working.describe()
+
+        @server.tool()
+        def set_working_scope(scope: str, explicit_switch: bool = False) -> dict:
+            """Choose local or online once. Set explicit_switch only when the researcher explicitly asks to change scope, never as a fallback."""
+            previous = server.working.scope
+            context = server.working.choose(scope, explicit_switch)
+            if scope != previous:
+                if previous == "online":
+                    cancel_pending()
+                elif previous == "local":
+                    # Ignore uncollected selections; switching cannot import or export.
+                    selections.clear()
+            return context
 
         @server.tool()
         def list_drafts() -> dict:
@@ -108,7 +129,7 @@ def create_server(root: Path | None = None) -> FastMCP:
                 "scope": "local",
                 "drafts": drafts(warnings=warnings),
                 "warnings": warnings,
-                "next": "This lists only local drafts. For online ToxTemps use get_connection_status and list_assays; an empty local list says nothing about the account.",
+                "next": "Use open_draft with a selected ID or start_draft for a new local assay.",
             }
 
         @server.tool()
@@ -131,13 +152,16 @@ def create_server(root: Path | None = None) -> FastMCP:
             )
             if isinstance(folder, dict):
                 return folder
+            server.working.selection = {"draft_id": folder.name}
             return summary(folder)
 
         @server.tool()
         def open_draft(draft_id: str) -> dict:
             """Resume a draft by ID. No global active draft is changed."""
             folder = resolve(draft_id)
-            return {**summary(folder), "sources": list(load(folder)["sources"])}
+            result = {**summary(folder), "sources": list(load(folder)["sources"])}
+            server.working.selection = {"draft_id": draft_id}
+            return result
 
         @server.tool()
         async def select_sources(draft_id: str, folder: bool = False) -> dict:

@@ -17,6 +17,12 @@ def call(app, tool, **kwargs):
     return json.loads(result[0].text)
 
 
+def online_server():
+    app = create_server()
+    call(app, "set_working_scope", scope="online")
+    return app
+
+
 def test_setup_timeout():
     config = subprocess.check_output(
         [sys.executable, "-m", "toxtempassistant_mcp", "config"]
@@ -39,7 +45,7 @@ def test_slow_signin_and_two_network_retries(monkeypatch):
         ]
     )
     monkeypatch.setattr(httpx.Client, "send", send)
-    app = create_server()
+    app = online_server()
     assert call(app, "connect_account")["connected"]
     assert launch.call_args.args[1] == "session"
     assert window.result.call_count == 3
@@ -55,7 +61,7 @@ def test_long_signin_continues_without_chat_confirmation(monkeypatch):
     monkeypatch.setattr(online, "request_grant", launch)
     send = Mock(return_value=httpx.Response(200, json={"id": 4}))
     monkeypatch.setattr(httpx.Client, "send", send)
-    app = create_server()
+    app = online_server()
     waiting = call(app, "connect_account")
     assert waiting["pending"] and not waiting["requires_user"]
     assert waiting["next_tool"] == "get_connection_status"
@@ -72,16 +78,16 @@ def test_cancelling_while_waiting_stops_without_verification(monkeypatch):
     monkeypatch.setattr(online, "request_grant", Mock(return_value=window))
     send = Mock()
     monkeypatch.setattr(httpx.Client, "send", send)
-    assert call(create_server(), "connect_account")["cancelled"]
+    assert call(online_server(), "connect_account")["cancelled"]
     assert not send.called
 
 
 def test_local_is_not_online(tmp_path, monkeypatch):
     monkeypatch.delenv("TOXTEMPASSISTANT_ORIGIN", raising=False)
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
-    app = create_server()
-    local = call(app, "list_drafts")
-    assert "list_assays" in local["next"] and local["scope"] == "local"
+    app = online_server()
+    with pytest.raises(ToolError, match="out_of_scope"):
+        call(app, "list_drafts")
     status = call(app, "get_connection_status")
     assert (
         not status["connected"]
@@ -99,7 +105,7 @@ def test_disconnect_closes_pending_window(monkeypatch):
     monkeypatch.setattr(online, "WAIT_SLICE", 0.01)
     window = Mock(result=Mock(return_value=None))
     monkeypatch.setattr(online, "request_grant", lambda origin, storage: window)
-    app = create_server()
+    app = online_server()
     assert call(app, "connect_account")["pending"]
     assert not call(app, "disconnect_account")["connected"]
     window.close.assert_called_once()
@@ -132,30 +138,30 @@ def test_remember_verified_grant_until_disconnect_or_revocation(monkeypatch):
         )
     )
     monkeypatch.setattr(httpx.Client, "send", send)
-    app = create_server()
+    app = online_server()
     assert call(app, "connect_account")["remembered"]
     assert launch.call_args.args[1] == "persistent"
     assert len(records) == 1
-    resumed = create_server()
+    resumed = online_server()
     assert call(resumed, "get_connection_status")["connected"]
     assert launch.call_count == 1
     with monkeypatch.context() as m:
         m.setenv("TOXTEMPASSISTANT_ORIGIN", "https://other.example")
-        assert not call(create_server(), "get_connection_status")["connected"]
+        assert not call(online_server(), "get_connection_status")["connected"]
     call(resumed, "disconnect_account")
     assert not records
-    assert not call(create_server(), "get_connection_status")["connected"]
+    assert not call(online_server(), "get_connection_status")["connected"]
     call(resumed, "connect_account")
     key = next(iter(records))
     records[key] = json.dumps(
         {"expires_at": "2000-01-01T00:00:00+00:00", "grant": "tta_mcp_example"}
     )
-    assert not call(create_server(), "get_connection_status")["connected"]
+    assert not call(online_server(), "get_connection_status")["connected"]
     assert not records
-    call(create_server(), "connect_account")
+    call(online_server(), "connect_account")
     send.return_value = httpx.Response(401)
     with pytest.raises(ToolError, match="grant_expired"):
-        call(create_server(), "get_connection_status")
+        call(online_server(), "get_connection_status")
     assert not records
 
 
@@ -166,7 +172,7 @@ def test_retry_budget_and_no_repeated_login(monkeypatch):
     monkeypatch.setattr(online, "request_grant", launch)
     send = Mock(side_effect=httpx.ReadTimeout("slow"))
     monkeypatch.setattr(httpx.Client, "send", send)
-    app = create_server()
+    app = online_server()
     with pytest.raises(ToolError, match="online_unreachable"):
         call(app, "connect_account")
     assert send.call_count == 3 and launch.call_count == 1
@@ -224,10 +230,11 @@ def test_browse_then_disconnect(tmp_path, monkeypatch):
         "send",
         lambda self, request, **kw: transport.handle_request(request),
     )
-    app = create_server()
+    app = online_server()
     status = call(app, "connect_account")
     assert status["connected"] and "tta_mcp_example" not in str(status)
     assert call(app, "get_connection_status")["connected"]
+    assert "connect_account" not in call(app, "get_working_context")["available_actions"]
     assert call(app, "list_assays")["assays"][0]["id"] == 7
     outline = call(app, "open_assay", assay_id=7)
     assert outline["review_url"].endswith("/assay/7/") and "Example answer" not in str(
@@ -237,6 +244,12 @@ def test_browse_then_disconnect(tmp_path, monkeypatch):
     assert "Example answer" in str(details) and "OTHER_SECTION" not in str(details)
     assert not list(tmp_path.rglob(".tta.json"))
     assert not call(app, "disconnect_account")["connected"]
+    context = call(app, "get_working_context")
+    assert (
+        context["scope"] == "online"
+        and not context["selection"]
+        and "list_assays" not in context["available_actions"]
+    )
     before = len(paths)
     assert not call(app, "get_connection_status")["connected"] and len(paths) == before
 
@@ -258,7 +271,7 @@ def test_cancel_expiry_and_service_failure(monkeypatch):
         ]
     )
     monkeypatch.setattr(httpx.Client, "send", lambda *a, **k: next(responses))
-    app = create_server()
+    app = online_server()
     assert call(app, "connect_account")["cancelled"]
     assert not call(app, "get_connection_status")["connected"]
     assert call(app, "connect_account")["connected"]
@@ -290,7 +303,61 @@ def test_unsupported_keyring_is_never_used(monkeypatch):
             )
         ),
     )
-    status = call(create_server(), "connect_account")
+    status = call(online_server(), "connect_account")
     assert status["connected"] and not status["remembered"]
-    assert not call(create_server(), "get_connection_status")["connected"]
+    assert not call(online_server(), "get_connection_status")["connected"]
     assert not store.method_calls
+
+
+def test_permissions_and_scope_transitions(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        Mock(return_value=Mock(result=Mock(return_value="tta_mcp_example"))),
+    )
+    send = Mock(
+        side_effect=[
+            httpx.Response(200, json={"id": 4}),
+            httpx.Response(403),
+            httpx.Response(404),
+            httpx.Response(200, json={"id": 4}),
+            httpx.Response(401),
+        ]
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = online_server()
+    call(app, "connect_account")
+    assert "open_assay" in {t.name for t in asyncio.run(app.list_tools())}
+    for code in ("access_denied", "assay_unavailable"):
+        with pytest.raises(ToolError, match=code):
+            call(app, "open_assay", assay_id=7)
+        context = call(app, "get_working_context")
+        assert context["scope"] == "online" and not context["selection"]
+        assert not context["capabilities"]["create_assay"]
+    local = call(app, "set_working_scope", scope="local", explicit_switch=True)
+    assert "connection" not in local and "open_assay" not in local["available_actions"]
+    back = call(app, "set_working_scope", scope="online", explicit_switch=True)
+    assert not back["connection"]["verified"]
+    assert call(app, "get_connection_status")["connected"]
+    with pytest.raises(ToolError, match="grant_expired"):
+        call(app, "list_assays")
+    context = call(app, "get_working_context")
+    assert (
+        context["scope"] == "online" and "list_assays" not in context["available_actions"]
+    )
+    assert all(c.args[0].method == "GET" for c in send.call_args_list)
+
+
+def test_pending_signin_is_closed_on_switch(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    monkeypatch.setattr(online, "WAIT_SLICE", 0)
+    window = Mock(result=Mock(return_value=None))
+    monkeypatch.setattr(online, "request_grant", Mock(return_value=window))
+    app = online_server()
+    assert call(app, "connect_account")["pending"]
+    assert call(app, "get_working_context")["connection"]["pending"]
+    call(app, "set_working_scope", scope="local", explicit_switch=True)
+    window.close.assert_called_once()

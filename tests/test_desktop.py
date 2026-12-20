@@ -60,6 +60,7 @@ def test_export_waits_without_reopening(tmp_path, monkeypatch):
     dialog = Mock(side_effect=lambda *_: [tmp_path] if event.wait(1) else [])
     monkeypatch.setattr(server, "pick", dialog)
     app = server.create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
 
     def call(tool, **args):
         return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)

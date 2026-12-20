@@ -4,12 +4,13 @@ import asyncio
 import os
 import re
 import time
+from collections.abc import Callable
 
 import httpx
-from mcp.server.fastmcp import FastMCP
 from toxtempassistant_core.problems import Problem
 
 from .connected import api_client, validate_origin
+from .recovery import DesktopServer
 from .signin import SignIn, request_grant
 from .vault import Vault
 
@@ -20,11 +21,12 @@ POLL_INTERVAL = 0.25
 CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
-def register_online(server: FastMCP) -> None:
+def register_online(server: DesktopServer) -> Callable[[], None]:
     """Restore only this site's authorized grant on the first online request."""
     origin = str(
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
     ).rstrip("/")
+    server.working.origin = origin
     grant = ""
     vault = Vault(origin)
     pending: SignIn | None = None
@@ -39,6 +41,7 @@ def register_online(server: FastMCP) -> None:
             value = pending.result()
         except Problem:
             pending = None
+            server.working.signin_pending = False
             raise
         if value is None:
             return {
@@ -50,6 +53,7 @@ def register_online(server: FastMCP) -> None:
                 "next": "The browser is still waiting for sign-in. Call get_connection_status now, without waiting for a chat reply. Each call waits locally. Repeat only while pending=true. Never ask for credentials or reopen the tab.",
             }
         pending = None
+        server.working.signin_pending = False
         if not value:
             return {
                 "connected": False,
@@ -105,6 +109,8 @@ def register_online(server: FastMCP) -> None:
                 user=True,
             ) from exc
         if response.status_code == 401:
+            server.working.account.clear()
+            server.working.selection.clear()
             vault.forget(grant)
             grant = ""
             raise Problem(
@@ -113,7 +119,11 @@ def register_online(server: FastMCP) -> None:
                 CONNECT,
                 user=True,
             )
+        if response.status_code in (403, 404):
+            server.working.selection.clear()
         if response.status_code == 403:
+            if path == "me/":
+                server.working.account.clear()
             raise Problem(
                 "access_denied",
                 "Online access was denied.",
@@ -188,7 +198,16 @@ def register_online(server: FastMCP) -> None:
         me = fetch("me/")
         if type(me.get("id")) is not int:
             raise bad_response()
+        if server.working.account.get("account_id") != me["id"]:
+            server.working.selection.clear()
+        server.working.account = {
+            "account_id": me["id"],
+            "remembered": vault.remembered,
+            "expires_at": me.get("expires_at"),
+        }
         return {
+            "scope": "online",
+            "creation_url": origin + "/assay/create/",
             "connected": True,
             "origin": origin,
             "account_id": me["id"],
@@ -217,16 +236,24 @@ def register_online(server: FastMCP) -> None:
             grant = vault.restore()
         if not grant and pending is None:
             pending = request_grant(origin, vault.storage)
+            server.working.signin_pending = True
         return await wait_for_status(deadline)
+
+    def cancel_pending() -> None:
+        nonlocal pending
+        if pending is not None:
+            pending.close()
+            pending = None
+        server.working.signin_pending = False
 
     @server.tool()
     def disconnect_account() -> dict:
         """Forget the desktop connection. Does not log out the browser or revoke the grant."""
-        nonlocal grant, pending
-        if pending is not None:
-            pending.close()
-            pending = None
+        nonlocal grant
+        cancel_pending()
         grant = ""
+        server.working.account.clear()
+        server.working.selection.clear()
         removed = vault.forget()
         return {
             "connected": False,
@@ -306,6 +333,7 @@ def register_online(server: FastMCP) -> None:
         }
         sections = {q["section"]: q["heading"] for q in questions}
         if not section:
+            server.working.selection = {"assay_id": assay_id}
             return {
                 **info,
                 "sections": sections,
@@ -333,4 +361,7 @@ def register_online(server: FastMCP) -> None:
                         "abstained": answer.get("abstained", False),
                     }
                 )
+        server.working.selection = {"assay_id": assay_id, "section": section}
         return {**info, "questions": items}
+
+    return cancel_pending

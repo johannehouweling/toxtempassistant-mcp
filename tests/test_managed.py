@@ -22,6 +22,7 @@ def test_no_folder_stdio(tmp_path):
     async def run():
         async with stdio_client(params) as streams, ClientSession(*streams) as session:
             await session.initialize()
+            await session.call_tool("set_working_scope", {"scope": "local"})
 
             async def call(tool, **args):
                 result = await session.call_tool(tool, args)
@@ -53,6 +54,7 @@ def test_no_folder_stdio(tmp_path):
             ).isError
         async with stdio_client(params) as streams, ClientSession(*streams) as session:
             await session.initialize()
+            await session.call_tool("set_working_scope", {"scope": "local"})
             assert len((await call("list_drafts"))["drafts"]) == 2
             assert (await call("open_draft", draft_id=a))["answered"] == 1
 
@@ -70,6 +72,7 @@ def test_authorised_documents_stay_in_place(tmp_path, monkeypatch):
     selections = iter([[a, b], [], [a]])
     monkeypatch.setattr(server, "pick", lambda *args: next(selections))
     app = server.create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
 
     def call(tool, **kwargs):
         return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)
@@ -120,6 +123,7 @@ def test_review_opens_only_human_channel(tmp_path, monkeypatch):
 
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
     app = server.create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
     tools = {t.name: t for t in asyncio.run(app.list_tools())}
     assert set(tools["review_draft"].inputSchema["properties"]) == {"draft_id"}
     assert "accept" not in tools and "sync_draft" not in tools
@@ -157,6 +161,7 @@ def test_pending_picker_does_not_block_or_reopen(tmp_path, monkeypatch):
     picker = Mock(side_effect=lambda *_: [source] if ready.wait(0.5) else [])
     monkeypatch.setattr(server, "pick", picker)
     app = server.create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
 
     def call(tool, **kwargs):
         return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)

@@ -2,6 +2,12 @@
 
 Use this route for an existing assay, including one shared with you. If you only want to try the software, use the [practice example](../README.md#try-your-first-draft) instead.
 
+## Online scope
+
+Choosing online does not inspect your local drafts. If access expires, reconnect in the same scope. To change scope, say “Switch to local drafts.” Returning online checks access again. Use **Disconnect** to forget saved access; switching scope alone does not revoke it.
+
+The online MCP tools currently only read. To create an assay on the public site, use the [website creation form](https://toxtempassistant.vhp4safety.nl/assay/create/) if permitted, then ask the assistant to refresh the list. The separate terminal sync workflow can propose answers for an existing assay, not create one. A grant cannot override the website’s permissions.
+
 ## Browse online without saving a local draft
 
 1. Complete [installation](../README.md#install-once). Ask your assistant: **“Are we connected online? Connect and list my online ToxTemps.”** Signing in on the website alone does not connect your AI app.

@@ -7,6 +7,7 @@ from toxtempassistant_mcp.server import create_server
 def test_rank_all_local_candidates_and_confirm_each_level(tmp_path, monkeypatch):
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
     app = create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
 
     def call(tool, **kwargs):
         return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)
@@ -53,6 +54,7 @@ def test_rank_all_local_candidates_and_confirm_each_level(tmp_path, monkeypatch)
 def test_ambiguous_exact_names_are_not_clear(tmp_path, monkeypatch):
     monkeypatch.setenv("TOXTEMPASSISTANT_HOME", str(tmp_path))
     app = create_server()
+    asyncio.run(app.call_tool("set_working_scope", {"scope": "local"}))
 
     def call(tool, **kwargs):
         return json.loads(asyncio.run(app.call_tool(tool, kwargs))[0].text)

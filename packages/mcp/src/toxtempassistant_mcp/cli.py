@@ -17,6 +17,11 @@ def main() -> None:
     parser.add_argument(
         "--version", action="version", version=version("toxtempassistant-mcp")
     )
+    parser.add_argument(
+        "--static-tools",
+        action="store_true",
+        help="Advertise all tools to caching hosts; still enforce working scope",
+    )
     location = parser.add_mutually_exclusive_group()
     location.add_argument("--folder", type=Path)
     location.add_argument("--draft", help="Managed draft ID from drafts")
@@ -90,7 +95,7 @@ def main() -> None:
             if args.draft
             else None
         )
-        create_server(fixed).run(transport="stdio")
+        create_server(fixed, static_tools=args.static_tools).run(transport="stdio")
         return
     if args.action == "list":
         from .connected import listing as show

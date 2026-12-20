@@ -31,9 +31,17 @@ def test_every_tool_has_recovery_over_stdio(tmp_path):
                 assert isinstance(error["requires_user"], bool)
                 return error
 
+            await session.call_tool("set_working_scope", {"scope": "online"})
             tools = (await session.list_tools()).tools
             for tool in tools:
                 assert tool.inputSchema["additionalProperties"] is False
+                await failure(
+                    tool.name, {"bad_field": "PRIVATE_VALUE"}, "invalid_arguments"
+                )
+            await session.call_tool(
+                "set_working_scope", {"scope": "local", "explicit_switch": True}
+            )
+            for tool in (await session.list_tools()).tools:
                 await failure(
                     tool.name, {"bad_field": "PRIVATE_VALUE"}, "invalid_arguments"
                 )
