@@ -70,6 +70,14 @@ class DesktopServer(FastMCP):
 
     async def list_tools(self) -> list[Tool]:
         tools = await self.all_tools()
+        # Cline can retain the initial catalog for the entire stdio session.
+        if self.managed and not self.static_tools:
+            try:
+                params = self._mcp_server.request_context.session.client_params
+            except LookupError:
+                params = None
+            if params and params.clientInfo.name.casefold().startswith("cline"):
+                self.static_tools = True
         if not self.managed or self.static_tools:
             return tools
         available = self.working.available()

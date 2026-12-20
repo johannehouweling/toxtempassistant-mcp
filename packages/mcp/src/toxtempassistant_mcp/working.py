@@ -73,8 +73,16 @@ class WorkingContext:
             "selection": self.selection.copy(),
         }
         if self.scope == "undecided":
+            site = self.origin.removeprefix("https://")
+            result["question"] = "Where would you like to work on your ToxTemp?"
+            result["choices"] = {
+                "local": "On this computer",
+                "online": f"Connect to {site}",
+            }
             result["next"] = (
-                "Use set_working_scope with the requested scope. Ask local or online only if unclear. Do not inspect either library yet."
+                "If unclear, ask question using the exact choices above, not library names. "
+                "For Connect to the named site or an explicit connection request call set_working_scope(scope='online', connect_now=true). "
+                "If only the destination is known, set scope without connect_now. Never ask for documents before connecting online."
             )
         elif self.scope == "local":
             result["next"] = (
@@ -95,7 +103,9 @@ class WorkingContext:
             }
             if self.checkout:
                 result["draft_id"] = self.checkout
-            result["creation_url"] = self.origin + "/assay/create/"
+            if not self.account:
+                result["next_tool"] = "get_connection_status"
+                result["requires_user"] = False
             result["next"] = (
                 "Sign-in pending. Continue get_connection_status without waiting for a chat reply."
                 if self.signin_pending
@@ -105,7 +115,7 @@ class WorkingContext:
                 if self.checkout
                 else "Use list_online_isa for creation or open_assay for drafting. If grant rights are missing, offer change_online_access with consent. Website permissions still apply."
                 if self.account
-                else "Stay online. Call get_connection_status before asking to connect. Never request credentials or suggest switching scopes."
+                else "Call get_connection_status now, not get_working_context. If disconnected, offer to connect before collecting details. Do not propose manual creation or request credentials."
             )
         return result
 

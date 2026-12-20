@@ -41,7 +41,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
         instructions=(
             "Use get_template for the configured draft."
             if fixed
-            else "Start with get_working_context. If undecided, select the requested scope with set_working_scope; ask only if unclear. Stay in scope until the researcher explicitly asks to switch. Never offer the other scope, even on failure. Refresh tools after changes. Online: inspect available_actions. For creation use list_online_isa and create_online_record. For editing use open_assay then prepare_online_assay. Offer change_online_access with consent if rights are missing. Browser approval is mandatory for every write; call check_online_write while pending. Never retry writes automatically. Local: confirm non-exact ISA matches and use explicit IDs. "
+            else "Start with get_working_context. If undecided, select the requested scope with set_working_scope; ask only if unclear using the exact choices returned, never Local Library or Online Library. When the researcher chooses Connect to the named website, use connect_now=true to start sign-in immediately. Follow next_tool before gathering assay details. Stay in scope until the researcher explicitly asks to switch. Never offer the other scope, even on failure. Refresh tools after changes. Online: inspect available_actions. For creation use list_online_isa and create_online_record. For editing use open_assay then prepare_online_assay. Offer change_online_access with consent if rights are missing. Browser approval is mandatory for every write; call check_online_write while pending. Never retry writes automatically. Local: confirm non-exact ISA matches and use explicit IDs. "
             "While sign-in is pending, call get_connection_status without asking the user to reply. Stop on cancellation or error; resume the original request on success. "
             "Ask which draft to use if uncertain. Call select_sources to let the researcher choose files. "
             "Never request credentials. For export offer choose_destination=true."
@@ -103,7 +103,7 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
         return selection.result()
 
     if fixed is None:
-        author, cancel_pending = register_online(server)
+        author, cancel_pending, connect_account = register_online(server)
 
         @server.tool()
         def get_working_context() -> dict:
@@ -111,8 +111,16 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
             return server.working.describe()
 
         @server.tool()
-        def set_working_scope(scope: str, explicit_switch: bool = False) -> dict:
-            """Choose local or online once. Set explicit_switch only when the researcher explicitly asks to change scope, never as a fallback."""
+        async def set_working_scope(
+            scope: str, explicit_switch: bool = False, connect_now: bool = False
+        ) -> dict:
+            """Choose a destination. Set connect_now=true when the researcher selects Connect to the website or asks to sign in. Only use explicit_switch for a requested change."""
+            if connect_now and scope != "online":
+                raise Problem(
+                    "invalid_scope",
+                    "Connection requires online scope.",
+                    "Omit connect_now for work on this computer.",
+                )
             previous = server.working.scope
             context = server.working.choose(scope, explicit_switch)
             if scope != previous:
@@ -123,6 +131,17 @@ def create_server(root: Path | None = None, *, static_tools: bool = False) -> Fa
                 elif previous == "local":
                     # Ignore uncollected selections; switching cannot import or export.
                     selections.clear()
+            if connect_now and not server.working.account:
+                server.working.busy += 1
+                try:
+                    status = await connect_account()
+                finally:
+                    server.working.busy -= 1
+                result = server.working.describe()
+                if not status.get("pending"):
+                    result.pop("next_tool", None)
+                    result.pop("requires_user", None)
+                return {**result, **status}
             return context
 
         @server.tool()

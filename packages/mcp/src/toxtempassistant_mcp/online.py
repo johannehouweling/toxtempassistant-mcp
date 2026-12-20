@@ -4,7 +4,7 @@ import asyncio
 import os
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import httpx
 from toxtempassistant_core.problems import Problem
@@ -23,7 +23,9 @@ POLL_INTERVAL = 0.25
 CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
-def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None]]:
+def register_online(
+    server: DesktopServer,
+) -> tuple[Authoring, Callable[[], None], Callable[[], Awaitable[dict]]]:
     """Restore only this site's authorized grant on the first online request."""
     origin = str(
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
@@ -222,7 +224,9 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
                 "connected": False,
                 "origin": origin,
                 "storage": vault.storage,
-                "next": CONNECT,
+                "next_tool": "connect_account",
+                "requires_user": True,
+                "next": f"If the researcher requested connection, call connect_account now. Otherwise ask to open sign-in for {origin.removeprefix('https://')}. Do not request documents, send a website link or ask for credentials.",
             }
         try:
             me = validate_account(fetch("me/"))
@@ -249,7 +253,6 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
         }
         return {
             "scope": "online",
-            "creation_url": origin + "/assay/create/",
             "connected": True,
             "origin": origin,
             "account_id": me["id"],
@@ -425,4 +428,4 @@ def register_online(server: DesktopServer) -> tuple[Authoring, Callable[[], None
         return {**info, "questions": items}
 
     author = Authoring(server, fetch, fetch)
-    return author, cancel_pending
+    return author, cancel_pending, connect_account

@@ -87,3 +87,78 @@ def test_cached_host_still_enforces_scope():
     with pytest.raises(ToolError, match="out_of_scope"):
         asyncio.run(app.call_tool("start_draft", {"title": "Not permitted"}))
     assert names == {t.name for t in asyncio.run(app.list_tools())}
+
+
+def test_cline_can_keep_initial_catalog(tmp_path):
+    from mcp.types import Implementation
+
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "toxtempassistant_mcp"],
+        env={
+            **os.environ,
+            "TOXTEMPASSISTANT_HOME": str(tmp_path),
+            "PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
+            "TOXTEMPASSISTANT_ORIGIN": "https://research.example:8443",
+        },
+    )
+
+    async def run():
+        async with (
+            stdio_client(params) as streams,
+            ClientSession(
+                *streams, client_info=Implementation(name="Cline", version="1")
+            ) as session,
+        ):
+            await session.initialize()
+            initial = {t.name for t in (await session.list_tools()).tools}
+            assert {
+                "connect_account",
+                "get_connection_status",
+                "list_online_isa",
+                "create_online_record",
+            } <= initial
+
+            async def call(tool, **kwargs):
+                result = await session.call_tool(tool, kwargs)
+                assert not result.isError
+                return json.loads(result.content[0].text)
+
+            context = await call("get_working_context")
+            assert context["choices"]["online"] == "Connect to research.example:8443"
+            assert context["choices"]["local"] == "On this computer"
+            chosen = await call("set_working_scope", scope="online")
+            assert (
+                chosen["next_tool"] == "get_connection_status"
+                and "creation_url" not in chosen
+            )
+            status = await call(chosen["next_tool"])
+            assert status["next_tool"] == "connect_account" and status["requires_user"]
+            assert (await session.call_tool("list_drafts", {})).isError
+
+    asyncio.run(run())
+
+
+def test_explicit_connect_choice_opens_once(monkeypatch):
+    from unittest.mock import Mock
+
+    from toxtempassistant_mcp import online, server
+
+    monkeypatch.setattr(online, "WAIT_SLICE", 0)
+    launch = Mock(return_value=Mock(result=Mock(return_value=None)))
+    monkeypatch.setattr(online, "request_grant", launch)
+    app = server.create_server()
+
+    def call(tool, **args):
+        return json.loads(asyncio.run(app.call_tool(tool, args))[0].text)
+
+    assert call("get_working_context")["choices"]["online"].startswith("Connect to ")
+    assert not launch.called
+    for _ in range(2):
+        result = call("set_working_scope", scope="online", connect_now=True)
+        assert (
+            result["scope"] == "online"
+            and result["pending"]
+            and result["next_tool"] == "get_connection_status"
+        )
+    assert launch.call_count == 1
