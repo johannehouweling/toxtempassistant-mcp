@@ -4,7 +4,12 @@ version = "0.3.0"
 description = "Local ToxTempAssistant stdio server and optional authenticated desktop client"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
-dependencies = ["toxtempassistant-core==0.3.0", "httpx>=0.28.1,<0.29", "mcp>=1.9.4,<2"]
+dependencies = [
+    "toxtempassistant-core==0.3.0",
+    "httpx>=0.28.1,<0.29",
+    "mcp>=1.9.4,<2",
+    "keyring>=25.7,<26",
+]
 
 [project.scripts]
 toxtempassistant-mcp = "toxtempassistant_mcp.cli:main"

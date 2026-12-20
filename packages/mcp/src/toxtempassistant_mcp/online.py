@@ -10,21 +10,25 @@ from toxtempassistant_core.problems import Problem
 
 from .connected import api_client, validate_origin
 from .signin import SignIn, request_grant
+from .vault import Vault
 
 DEFAULT_ORIGIN = "https://toxtempassistant.vhp4safety.nl"
 CONNECT = "Ask whether to call connect_account. Use the local browser tab, never ask for credentials in chat."
 
 
 def register_online(server: FastMCP) -> None:
-    """One explicitly authorized, memory-only connection per server process."""
+    """Restore only this site's authorized grant on the first online request."""
     origin = str(
         validate_origin(os.environ.get("TOXTEMPASSISTANT_ORIGIN", DEFAULT_ORIGIN))
     ).rstrip("/")
     grant = ""
+    vault = Vault(origin)
     pending: SignIn | None = None
 
     def finish_signin() -> dict | None:
         nonlocal pending, grant
+        if not grant and pending is None:
+            grant = vault.restore()
         if pending is None:
             return None
         try:
@@ -55,7 +59,7 @@ def register_online(server: FastMCP) -> None:
 
     def fetch(path: str) -> dict:
         nonlocal grant
-        if pending is not None:
+        if not grant:
             result = finish_signin()
             if result:
                 raise Problem(
@@ -95,6 +99,7 @@ def register_online(server: FastMCP) -> None:
                 user=True,
             ) from exc
         if response.status_code == 401:
+            vault.forget(grant)
             grant = ""
             raise Problem(
                 "grant_expired",
@@ -132,6 +137,10 @@ def register_online(server: FastMCP) -> None:
             result = None
         if not isinstance(result, dict):
             raise bad_response()
+        if path == "me/" and type(result.get("id")) is int and not vault.remembered:
+            expiry = result.get("expires_at")
+            if isinstance(expiry, str):
+                vault.save(grant, expiry)
         return result
 
     def bad_response() -> Problem:
@@ -157,6 +166,8 @@ def register_online(server: FastMCP) -> None:
             "connected": True,
             "origin": origin,
             "account_id": me["id"],
+            "remembered": vault.remembered,
+            "expires_at": me.get("expires_at"),
             "access": "read-only MCP",
             "next": "Call list_assays to see online ToxTemps.",
         }
@@ -164,7 +175,9 @@ def register_online(server: FastMCP) -> None:
     @server.tool()
     def connect_account() -> dict:
         """Open a local browser sign-in tab on request. No credentials or URL in chat."""
-        nonlocal pending
+        nonlocal pending, grant
+        if not grant and pending is None:
+            grant = vault.restore()
         if not grant and pending is None:
             pending = request_grant(origin)
         return get_connection_status()
@@ -177,9 +190,15 @@ def register_online(server: FastMCP) -> None:
             pending.close()
             pending = None
         grant = ""
+        removed = vault.forget()
         return {
             "connected": False,
-            "next": f"To revoke the grant on the website use {origin}/account/mcp/.",
+            "next": (
+                "Saved access cleared. "
+                if removed
+                else "This process disconnected. Could not verify removal from the OS store. "
+            )
+            + f"To revoke access on all clients use {origin}/account/mcp/.",
         }
 
     @server.tool()

@@ -76,6 +76,58 @@ def test_disconnect_closes_pending_window(monkeypatch):
     assert not call(app, "get_connection_status").get("pending")
 
 
+def test_remember_verified_grant_until_disconnect_or_revocation(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    records = {}
+
+    class Store:
+        def get_password(self, service, user):
+            return records.get((service, user))
+
+        def set_password(self, service, user, password):
+            records[service, user] = password
+
+        def delete_password(self, service, user):
+            del records[service, user]
+
+    Store.__module__ = "keyring.backends.SecretService"
+    Store.__name__ = "Keyring"
+    monkeypatch.setattr("keyring.get_keyring", Store)
+    launch = Mock(return_value=Mock(result=Mock(return_value="tta_mcp_example")))
+    monkeypatch.setattr(online, "request_grant", launch)
+    send = Mock(
+        return_value=httpx.Response(
+            200, json={"id": 4, "expires_at": "2038-01-01T00:00:00+00:00"}
+        )
+    )
+    monkeypatch.setattr(httpx.Client, "send", send)
+    app = create_server()
+    assert call(app, "connect_account")["remembered"]
+    assert len(records) == 1
+    resumed = create_server()
+    assert call(resumed, "get_connection_status")["connected"]
+    assert launch.call_count == 1
+    with monkeypatch.context() as m:
+        m.setenv("TOXTEMPASSISTANT_ORIGIN", "https://other.example")
+        assert not call(create_server(), "get_connection_status")["connected"]
+    call(resumed, "disconnect_account")
+    assert not records
+    assert not call(create_server(), "get_connection_status")["connected"]
+    call(resumed, "connect_account")
+    key = next(iter(records))
+    records[key] = json.dumps(
+        {"expires_at": "2000-01-01T00:00:00+00:00", "grant": "tta_mcp_example"}
+    )
+    assert not call(create_server(), "get_connection_status")["connected"]
+    assert not records
+    call(create_server(), "connect_account")
+    send.return_value = httpx.Response(401)
+    with pytest.raises(ToolError, match="grant_expired"):
+        call(create_server(), "get_connection_status")
+    assert not records
+
+
 def test_retry_budget_and_no_repeated_login(monkeypatch):
     from toxtempassistant_mcp import online
 
@@ -186,3 +238,28 @@ def test_cancel_expiry_and_service_failure(monkeypatch):
         assert error["code"] == code and error["requires_user"] and error["next"]
         assert "PRIVATE_ERROR" not in str(error) and "tta_mcp_example" not in str(error)
     assert not call(app, "get_connection_status")["connected"]
+
+
+def test_unsupported_keyring_is_never_used(monkeypatch):
+    from toxtempassistant_mcp import online
+
+    store = Mock()
+    monkeypatch.setattr("keyring.get_keyring", lambda: store)
+    monkeypatch.setattr(
+        online,
+        "request_grant",
+        lambda origin: Mock(result=Mock(return_value="tta_mcp_example")),
+    )
+    monkeypatch.setattr(
+        httpx.Client,
+        "send",
+        Mock(
+            return_value=httpx.Response(
+                200, json={"id": 4, "expires_at": "2038-01-01T00:00:00+00:00"}
+            )
+        ),
+    )
+    status = call(create_server(), "connect_account")
+    assert status["connected"] and not status["remembered"]
+    assert not call(create_server(), "get_connection_status")["connected"]
+    assert not store.method_calls
