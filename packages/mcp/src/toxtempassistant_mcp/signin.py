@@ -1,6 +1,7 @@
 """Desktop-only prompt. Its private pipe is not the MCP transport."""
 
 import atexit
+import base64
 import html
 import json
 import platform
@@ -22,6 +23,12 @@ from toxtempassistant_core.problems import Problem
 WAIT_SECONDS = 120
 ATTEMPTS = 3
 LAUNCH_TIMEOUT = 15
+
+
+def connector_icon() -> str:
+    """Embed the connector favicon without a remote fetch or extra local route."""
+    svg = files("toxtempassistant_mcp").joinpath("ui/connector.svg").read_bytes()
+    return "data:image/svg+xml;base64," + base64.b64encode(svg).decode("ascii")
 
 
 def is_wsl() -> bool:
@@ -147,7 +154,11 @@ def browser_prompt(
 ) -> str:
     """Serve a single-use page on loopback; the grant never enters a URL or log."""
     assets = files("toxtempassistant_mcp").joinpath("ui")
-    layout = assets.joinpath("signin.html").read_text(encoding="utf8")
+    layout = (
+        assets.joinpath("signin.html")
+        .read_text(encoding="utf8")
+        .replace("{{favicon}}", connector_icon())
+    )
     css = assets.joinpath("bootstrap.min.css").read_text(encoding="utf8")
     key = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(24)

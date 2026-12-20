@@ -13,7 +13,7 @@ from toxtempassistant_core import load
 from toxtempassistant_core.draft import decide
 from toxtempassistant_core.problems import Problem
 
-from .signin import LocalServer, launch_browser
+from .signin import LocalServer, connector_icon, launch_browser
 
 
 def open_review(folder: Path) -> None:
@@ -57,6 +57,7 @@ def show_review(
         assets.joinpath("review.html")
         .read_text(encoding="utf8")
         .replace("{{nonce}}", nonce)
+        .replace("{{favicon}}", connector_icon())
         .replace(
             "{{bootstrap}}",
             assets.joinpath("bootstrap.min.css").read_text(encoding="utf8"),
@@ -87,7 +88,7 @@ def show_review(
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header(
                 "Content-Security-Policy",
-                f"default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                f"default-src 'none'; img-src data:; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             )
             self.end_headers()
             self.wfile.write(body)

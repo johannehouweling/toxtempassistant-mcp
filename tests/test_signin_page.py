@@ -80,6 +80,7 @@ def test_browser_signin(action):
         with httpx.Client(trust_env=False) as client:
             page = client.get(address)
             assert page.status_code == 200
+            assert 'rel="icon"' in page.text and "data:image/svg+xml;base64," in page.text
             assert (
                 "Bootstrap  v6" in page.text
                 and f"https://example.org/account/mcp/?storage={storage}" in page.text

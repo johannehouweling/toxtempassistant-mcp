@@ -50,7 +50,10 @@ def test_browser_review(tmp_path, monkeypatch):
     def launch(url):
         base, key = url.split("/#")
         with httpx.Client(base_url=base, trust_env=False) as client:
-            page = client.get("/").text
+            response = client.get("/")
+            page = response.text
+            assert 'rel="icon"' in page and "data:image/svg+xml;base64," in page
+            assert "img-src data:" in response.headers["content-security-policy"]
             assert "Accept locally" in page
             assert "Bootstrap  v6" in page
             assert (

@@ -25,6 +25,8 @@ Support researchers bringing their own AI assistant. Prefer standard MCP behavio
 
 - Local ISA: each local snapshot embeds three named UUID identities under `isa`. Managed `init` and `start_draft` reuse explicit study IDs or investigation IDs from the local library. Folder `init` needs both new parent titles. Managed `search_isa` ranks all siblings locally. Only unique case/whitespace-equivalent parents resolve automatically. Return choices before writing, then use selected IDs or researcher-approved `confirm_new` (`--confirm-new` on CLI). Never auto-merge assays. `select_sources` and `check_sources` share one pending picker per draft; check again while pending, never reopen after cancellation. Checkout remains server-owned. Never infer online destinations from names. For future reconciliation, rank suggestions within each confirmed parent only, require explicit selection even for exact names, and keep online IDs separate from local identities.
 
+The local browser tabs embed the recolored `envelope-paper-heart-fill` SVG from Bootstrap Icons 1.13.1 (MIT). Keep its license bundled and do not load assets from a CDN.
+
 ## Questionnaire history
 
 - Questionnaire labels (`v1`, `v2`) are separate from package SemVer. Bundled v1 is the [v3.67.1 snapshot](https://github.com/johannehouweling/ToxTempAssistant/blob/v3.67.1/myocyte/ToxTemp_v1.json) of the digital transcription of Krebs et al. (2019). Do not silently change historical wording, remap answer IDs or regenerate old drafts against a new template.
